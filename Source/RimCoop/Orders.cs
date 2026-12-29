@@ -118,7 +118,8 @@ internal static class Orders
         }
         foreach (var field in storing.Values.SelectMany(f => f).Distinct().OrderBy(f => f.MetadataToken)) { storeIndex[field] = storeFields.Count; storeFields.Add(field); }
         uint hash = 2166136261;
-        foreach (char c in orders + stores) unchecked { hash = (hash ^ c) * 16777619; }
+        // Git may give the lists Windows line ends; that must not make two copies of the same source refuse each other.
+        foreach (char c in orders + stores) if (c != '\r') unchecked { hash = (hash ^ c) * 16777619; }
         ListHash = hash;
         KeepWhole();
         foreach (var name in Unknown) RimCoopMod.Complain("not found in this version of the game: " + name);
