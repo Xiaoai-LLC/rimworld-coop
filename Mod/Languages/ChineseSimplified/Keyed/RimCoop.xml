@@ -6,6 +6,8 @@
   <RimCoop.HostBusy>地图有变化，正在等所有玩家重新载入，时间暂时停住。</RimCoop.HostBusy>
   <RimCoop.HostPlaying>联机中，由这台电脑负责计算。其他人随时可以加入。</RimCoop.HostPlaying>
   <RimCoop.Joining>正在连接……</RimCoop.Joining>
+  <RimCoop.Receiving>正在接收房主的世界……{0}</RimCoop.Receiving>
+  <RimCoop.Opening>正在打开房主的世界……</RimCoop.Opening>
   <RimCoop.Playing>联机中，你在主机的殖民地里。</RimCoop.Playing>
   <RimCoop.Port>端口（UDP）</RimCoop.Port>
   <RimCoop.Address>主机地址</RimCoop.Address>

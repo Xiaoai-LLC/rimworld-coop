@@ -6,6 +6,8 @@
   <RimCoop.HostBusy>The maps have changed. Time stands still until everybody has loaded again.</RimCoop.HostBusy>
   <RimCoop.HostPlaying>Playing together. This PC computes the game. Others can join at any time.</RimCoop.HostPlaying>
   <RimCoop.Joining>Connecting...</RimCoop.Joining>
+  <RimCoop.Receiving>Receiving the host's world... {0}</RimCoop.Receiving>
+  <RimCoop.Opening>Opening the host's world...</RimCoop.Opening>
   <RimCoop.Playing>Playing together in the host's colony.</RimCoop.Playing>
   <RimCoop.Port>Port (UDP)</RimCoop.Port>
   <RimCoop.Address>Address of the host</RimCoop.Address>

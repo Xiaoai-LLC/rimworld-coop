@@ -24,10 +24,10 @@ internal sealed class CoopWindow : Window
         addresses = string.Join(", ", NetUtils.GetLocalIpList(LocalAddrType.IPv4).Where(a => !a.StartsWith("169.254.") && a != "127.0.0.1").Distinct());
     }
 
-    static string Status => ("RimCoop." + Session.Stage switch
+    static string Status => Session.Stage == Stage.Joining && Session.Progress > 0f ? "RimCoop.Receiving".Translate(Session.Progress.ToStringPercent()) : ("RimCoop." + Session.Stage switch
     {
         Stage.HostWaiting => "HostWaiting", Stage.HostPlaying => Session.HoldTicks ? "HostBusy" : "HostPlaying",
-        Stage.Joining or Stage.Loading => "Joining", Stage.Playing => "Playing", _ => "Off",
+        Stage.Joining => "Joining", Stage.Loading => "Opening", Stage.Playing => "Playing", _ => "Off",
     }).Translate();
 
     /// <summary>Who is here, each in the colour of their pointer. A click shows where that player is.</summary>

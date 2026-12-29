@@ -152,7 +152,7 @@ internal static partial class Specials
         if (name == nameof(CaravanShuttleUtility.LaunchShuttle) && args[0] is Caravan flying) Need(flying.Shuttle is { } own && CaravanInventoryUtility.GetOwnerOf(flying, own) != null);
         if (made == typeof(Dialog_StyleSelection))
         {
-            var chosen = Find.IdeoManager.selectedStyleCategories;
+            var chosen = Find.IdeoManager.selectedStyleCategories ??= new List<StyleCategoryDef>();
             if (name.Contains("b__2") && (chosen.Count >= 3 || chosen.Contains((StyleCategoryDef)Held(self, "cat")!))) return false;
             if (name.Contains("b__1") && chosen.Contains((StyleCategoryDef)Held(self, "category")!)) return false;
         }

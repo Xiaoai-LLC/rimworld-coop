@@ -21,7 +21,7 @@ internal static class ThingSync
     sealed class Shadow
     {
         internal Thing Thing = null!; internal int Id, Map, Stack, Hp; internal IntVec3 Pos; internal Rot4 Rot;
-        internal bool HasDetail; internal int Detail, Job, Load; internal long DetailAt, HoldUntil; internal float Growth;
+        internal bool HasDetail; internal int Detail, Exact, Seen, SeenAt, Job, Load; internal long DetailAt, HoldUntil, LookedAt; internal float Growth;
     }
 
     /// <summary>Searching for changes must never cost the host noticeable speed: what does not fit waits for the next frame.</summary>
@@ -46,13 +46,19 @@ internal static class ThingSync
     internal static bool Tracked(Thing thing) => thing.def.isSaveable && thing.def.HasThingIDNumber;
 
     /// <summary>Called with the world exactly as the guest receives it.</summary>
-    internal static void Begin()
+    /// <param name="somebodyStays">Somebody goes on with the world of before, and knows the numbers that only count time a little less exactly.</param>
+    internal static void Begin(bool somebodyStays)
     {
+        var told = new Dictionary<int, int>(); if (somebodyStays) foreach (var shadow in others) if (shadow.Thing != null) told[shadow.Id] = shadow.Exact;
         End();
         foreach (var map in Find.Maps)
             foreach (var thing in map.listerThings.AllThings)
                 if (Tracked(thing)) Know(thing, map).Detail = 0;
-        foreach (var shadow in others) shadow.Detail = DetailHash(shadow.Thing);
+        foreach (var shadow in others)
+        {
+            shadow.Detail = DetailHash(shadow.Thing, out int exact);
+            shadow.Exact = told.TryGetValue(shadow.Id, out int before) && before != exact ? 0 : exact;
+        }
         Watching = true;
     }
 
@@ -87,13 +93,28 @@ internal static class ThingSync
     /// <summary>Most things on a map are plants and all of them grow all the time, so growth is sent as a number.</summary>
     static bool Simple(Thing thing) => thing.GetType() == typeof(Plant) && ((Plant)thing).comps.NullOrEmpty();
 
-    static int DetailHash(Thing thing)
+    /// <param name="exact">Differs as well when only time has gone on a little.</param>
+    static int DetailHash(Thing thing, out int exact)
+    {
+        long start = Stopwatch.GetTimestamp(); int hash = Hash(thing, out exact);
+        double ms = Stopwatch.GetElapsedTime(start).TotalMilliseconds; if (ms > SlowestMs) { SlowestMs = ms; Slowest = thing.ToString(); }
+        return hash;
+    }
+    /// <summary>What took longest in this frame.</summary>
+    internal static double SlowestMs; internal static string Slowest = "";
+
+    static int Hash(Thing thing, out int exact)
     {
         var hash = new HashCode();
-        if (Simple(thing)) { var plant = (Plant)thing; hash.Add(plant.madeLeaflessTick); hash.Add(plant.sown); }
-        else hash.AddBytes(Fragment.Save(new[] { thing }));
-        return hash.ToHashCode();
+        if (Simple(thing)) { var plant = (Plant)thing; hash.Add(plant.madeLeaflessTick); hash.Add(plant.sown); return exact = hash.ToHashCode(); }
+        var xml = Fragment.Save(new[] { thing }); hash.AddBytes(xml); exact = hash.ToHashCode();
+        // Whatever flies or walks is only right with every number.
+        if (thing is Pawn || thing.def.category is not (ThingCategory.Item or ThingCategory.Building or ThingCategory.Filth or ThingCategory.Plant) && thing is not Fire) return exact;
+        return HashCode.Combine(Counters.Hash(xml, thing.thingIDNumber), (thing as ThingWithComps)?.GetComp<CompRottable>()?.Stage);
     }
+
+    /// <summary>For the test: send everything exactly as it is.</summary>
+    internal static bool Exactly;
 
     internal static void Touch(Thing thing) { if (Watching && Scribe.mode == LoadSaveMode.Inactive && Tracked(thing)) touched.Add(thing); }
 
@@ -104,7 +125,7 @@ internal static class ThingSync
     /// <summary>One frame's changes in one message, in the order in which the replica has to apply them.</summary>
     internal static void Send(Net net, bool everything = false)
     {
-        gone.Clear(); growths.Clear(); counts.Clear(); moves.Clear(); arrivals.Clear(); details.Clear();
+        SlowestMs = 0; gone.Clear(); growths.Clear(); counts.Clear(); moves.Clear(); arrivals.Clear(); details.Clear();
         foreach (var thing in touched)
         {
             bool known = shadows.TryGetValue(thing.thingIDNumber, out var shadow);
@@ -128,7 +149,7 @@ internal static class ThingSync
             if (all[countAt].Thing == null) { all.RemoveAt(countAt, swap: true); continue; }
             Compare(all[countAt++]);
         }
-        FindHurried();
+        FindHurried(); FindLookedAt();
         FindDetails(pawns, ref pawnAt, everything ? double.MaxValue : PawnBudgetMs, everything);
         FindDetails(others, ref otherAt, everything ? double.MaxValue : OtherBudgetMs, everything);
 
@@ -148,9 +169,11 @@ internal static class ThingSync
             w.Write(counts.Count); foreach (var s in counts) { w.Write(s.Id); w.Write(s.Stack); w.Write(s.Hp); }
             w.Write(growths.Count); foreach (var s in growths) { w.Write(s.Id); w.Write(s.Growth); }
             w.Write(details.Count);
+            if (AutoTest.AsksWhy) foreach (var thing in details) AutoTest.Why(thing, Fragment.Save(new[] { thing }));
             if (details.Count > 0) { var xml = Known.Learned(() => Fragment.Save(WithBodies(details))); DetailBytes += xml.Length; WriteXml(w, xml); }
         }
-        net.Send(Msg.Things, w => w.WriteBlock(body.ToArray()));
+        long packed = Stopwatch.GetTimestamp(); net.Send(Msg.Things, w => w.WriteBlock(body.ToArray()));
+        double took = Stopwatch.GetElapsedTime(packed).TotalMilliseconds; if (took > SlowestMs) { SlowestMs = took; Slowest = $"sending {body.Length / 1024} KB"; }
     }
 
     /// <summary>
@@ -220,10 +243,32 @@ internal static class ThingSync
             if (shadow.HoldUntil > now) continue;
             hurried.Remove(shadow);
             if (shadow.Thing == null || !shadow.HasDetail || details.Contains(shadow.Thing) || arrivals.Contains(shadow.Thing)) continue;
-            int hash = DetailHash(shadow.Thing);
-            if (hash == shadow.Detail) continue;
-            shadow.Detail = hash; shadow.DetailAt = now; shadow.Job = JobOf(shadow.Thing); shadow.Load = LoadOf(shadow.Thing); details.Add(shadow.Thing);
+            int hash = DetailHash(shadow.Thing, out int exact);
+            if (hash == shadow.Detail && exact == shadow.Exact) continue;
+            shadow.Detail = hash; shadow.Exact = exact; shadow.DetailAt = now; shadow.Job = JobOf(shadow.Thing); shadow.Load = LoadOf(shadow.Thing); details.Add(shadow.Thing);
         }
+    }
+
+    /// <summary>What a guest has selected shows its numbers, such as how long something still takes.</summary>
+    static void FindLookedAt()
+    {
+        foreach (var guest in Session.Guests)
+        {
+            if (guest.Focus == 0 || !shadows.TryGetValue(guest.Focus, out var shadow) || shadow.Thing is null or Pawn || !shadow.HasDetail) continue;
+            if (shadow.HoldUntil > Stopwatch.GetTimestamp() || Stopwatch.GetElapsedTime(shadow.LookedAt).TotalSeconds < 0.5 || details.Contains(shadow.Thing) || arrivals.Contains(shadow.Thing)) continue;
+            shadow.LookedAt = Stopwatch.GetTimestamp(); int hash = DetailHash(shadow.Thing, out int exact);
+            if (exact == shadow.Exact) continue;
+            shadow.Detail = hash; shadow.Exact = exact; shadow.DetailAt = shadow.LookedAt; details.Add(shadow.Thing);
+        }
+    }
+
+    /// <summary>A number that has come to its end, such as beer that is ready, may be less than a step away from what was sent. It is sent once more when it stands still.</summary>
+    static bool Stopped(Shadow shadow, int exact)
+    {
+        int now = Find.TickManager.TicksGame;
+        if (exact != shadow.Seen) { shadow.Seen = exact; shadow.SeenAt = now; return false; }
+        // Much of the game looks at a thing only every 250 ticks, and at plants every 2000.
+        return now - shadow.SeenAt > (shadow.Thing.def.tickerType == TickerType.Long ? 2100 : 300);
     }
 
     static void FindDetails(List<Shadow> list, ref int at, double budgetMs, bool everything)
@@ -239,14 +284,14 @@ internal static class ThingSync
             // A pawn is never the same twice, so time decides; anything else is compared with what was sent last.
             if (shadow.Thing is Pawn pawn && !everything && Stopwatch.GetElapsedTime(shadow.DetailAt).TotalSeconds < Pause(pawn, shadow)) continue;
             shadow.Job = JobOf(shadow.Thing); shadow.Load = LoadOf(shadow.Thing);
-            int hash = DetailHash(shadow.Thing);
+            int hash = DetailHash(shadow.Thing, out int exact);
             // Steps too small to see, except the last one, after which it can be harvested.
             if (shadow.Thing is Plant plant && Simple(plant) && plant.growthInt != shadow.Growth &&
                 (Math.Abs(plant.growthInt - shadow.Growth) > 0.02f || plant.growthInt >= 1f || plant.growthInt >= plant.def.plant.harvestMinGrowth != shadow.Growth >= plant.def.plant.harvestMinGrowth))
             { shadow.Growth = plant.growthInt; growths.Add(shadow); }
-            if (hash != shadow.Detail)
+            if (hash != shadow.Detail || exact != shadow.Exact && (Exactly || Stopped(shadow, exact)))
             {
-                shadow.Detail = hash; shadow.DetailAt = Stopwatch.GetTimestamp();
+                shadow.Detail = hash; shadow.Exact = exact; shadow.DetailAt = Stopwatch.GetTimestamp();
                 if (!details.Contains(shadow.Thing)) details.Add(shadow.Thing);
                 string def = shadow.Thing.def.defName;
                 DetailsByDef[def] = DetailsByDef.GetValueOrDefault(def) + 1;

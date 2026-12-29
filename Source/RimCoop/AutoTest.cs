@@ -12,12 +12,12 @@ namespace RimCoop;
 
 /// <summary>
 /// Development only. -coophost=PORT hosts the first game that is ready, -coopjoin=IP:PORT joins from the
-/// main menu, -cooptest=SECONDS lets both play that long while the guest gives a few orders. Then the
+/// main menu, -coopsave=NAME loads that save for the host, -cooptest=SECONDS lets both play that long while the guest gives a few orders. Then the
 /// host stops time and sends a fingerprint of every object, and the guest compares it with its own world.
 /// </summary>
 internal static class AutoTest
 {
-    static bool started, over, stopped, audited;
+    static bool started, over, stopped, audited, loading;
     /// <summary>How many worlds were loaded, and how many of them were not what was sent.</summary>
     static int joins, badJoins;
     static bool joinedOk => joins > 0 && badJoins == 0;
@@ -37,6 +37,56 @@ internal static class AutoTest
 
     static double Since(long at) => Stopwatch.GetElapsedTime(at).TotalSeconds;
 
+    /// <summary>How long the whole game was busy with each frame, without the waiting for the next one. Nothing is drawn in games without a window.</summary>
+    static readonly List<float> frames = new(), ticking = new();
+    /// <summary>-coopsolo: nobody joins, to see what the same game costs without this mod's work.</summary>
+    static readonly bool solo = Requested && GenCommandLine.CommandLineArgPassed("coopsolo");
+
+    static double tickMs;
+    /// <summary>What the game itself needs for its rules, so that it can be told from what the mod adds.</summary>
+    [HarmonyLib.HarmonyPatch(typeof(TickManager), nameof(TickManager.TickManagerUpdate))]
+    static class TimeTicks
+    {
+        static bool Prepare() => Requested;
+        [HarmonyLib.HarmonyPriority(HarmonyLib.Priority.First)] static void Prefix(out long __state) => __state = Stopwatch.GetTimestamp();
+        [HarmonyLib.HarmonyPriority(HarmonyLib.Priority.Last)] static void Postfix(long __state) => tickMs += Stopwatch.GetElapsedTime(__state).TotalMilliseconds;
+    }
+
+    /// <summary>-coopwhy: which fields made a thing worth sending again.</summary>
+    internal static readonly bool AsksWhy = Requested && GenCommandLine.CommandLineArgPassed("coopwhy");
+    static readonly Dictionary<int, Dictionary<string, string>> seenAs = new();
+    static readonly Dictionary<string, (int Times, int Alone, long Bytes)> why = new();
+    internal static void Why(Thing thing, byte[] xml, string? who = null)
+    {
+        if (!AsksWhy) return;
+        var now = new Dictionary<string, string>();
+        void Walk(System.Xml.XmlNode node, string path)
+        {
+            bool leaf = true; int n = 0;
+            foreach (System.Xml.XmlNode child in node.ChildNodes) if (child is System.Xml.XmlElement) { leaf = false; Walk(child, path + "/" + child.Name + (child.Name == "li" ? n++.ToString() : "")); }
+            if (leaf) now[path] = node.InnerText;
+        }
+        var document = new System.Xml.XmlDocument(); document.Load(new MemoryStream(xml)); Walk(document.DocumentElement!, "");
+        if (seenAs.TryGetValue(thing.thingIDNumber, out var before))
+        {
+            var fields = now.Keys.Concat(before.Keys).Distinct().Where(k => now.GetValueOrDefault(k) != before.GetValueOrDefault(k))
+                .Select(k => (who ?? (thing is Pawn ? "pawn" : thing is Corpse ? "corpse" : "thing")) + "\t" + k[(k.LastIndexOf('/') + 1)..].TrimEnd("0123456789".ToCharArray()) + "\t" + string.Join("/", k.Split('/').SkipLast(1).TakeLast(2)).Replace("li0", "li")).Distinct().ToList();
+            foreach (var field in fields) { var (times, alone, bytes) = why.GetValueOrDefault(field); why[field] = (times + 1, alone + (fields.Count == 1 ? 1 : 0), bytes + xml.Length); }
+        }
+        seenAs[thing.thingIDNumber] = now;
+    }
+    static void WriteWhy()
+    {
+        if (AsksWhy) File.WriteAllLines(Path.Combine(GenFilePaths.SaveDataFolderPath, "why.tsv"), why.OrderByDescending(p => p.Value.Times).Select(p => $"{p.Value.Times}\t{p.Value.Alone}\t{p.Value.Bytes / 1024} KB\t{p.Key}"));
+    }
+    static string FrameFacts()
+    {
+        if (frames.Count == 0) return "no frames";
+        var sorted = frames.OrderBy(f => f).ToList(); float At(double share) => sorted[Math.Min(sorted.Count - 1, (int)(share * sorted.Count))];
+        return $"  frames: {frames.Count}, median {At(0.5):N1} ms, 95% under {At(0.95):N1}, 99% under {At(0.99):N1}, worst {sorted[^1]:N0} (number {frames.IndexOf(sorted[^1]) + 1}), {sorted.Count(f => f > 50)} over 50 ms, {sorted.Count(f => f > 200)} over 200 ms; of that the game's rules: median {ticking.Order().ElementAt(ticking.Count / 2):N1} ms, 95% under {ticking.Order().ElementAt((int)(0.95 * ticking.Count)):N1}, all together {ticking.Sum() / Math.Max(1, frames.Sum()):P0} of the time; " +
+            $"memory {Environment.WorkingSet >> 20} MB, of it {GC.GetTotalMemory(false) >> 20} MB objects, clean-ups {GC.CollectionCount(0)}/{GC.CollectionCount(1)}/{GC.CollectionCount(2)}, paused for them {GC.GetTotalPauseDuration().TotalMilliseconds:N0} ms";
+    }
+
     internal static void Frame()
     {
         // Two windows on one screen: only one of them can have the focus.
@@ -50,9 +100,11 @@ internal static class AutoTest
         }
         if (Shots && audited && !shot && Session.Stage == Stage.HostPlaying && Since(stoppedAt) > 2.3) { shot = true; ScreenshotTaker.TakeNonSteamShot("play"); }
         // Without a window the game runs at hundreds of frames per second, which no player has.
-        if (Active && Session.Stage is Stage.HostPlaying or Stage.Playing)
+        if (Active && (solo && joinedAt != 0 || Session.Stage is Stage.HostPlaying or Stage.Playing))
         {
-            double left = 1000.0 / 60 - Stopwatch.GetElapsedTime(lastFrame).TotalMilliseconds;
+            double worked = Stopwatch.GetElapsedTime(lastFrame).TotalMilliseconds, left = 1000.0 / 60 - worked;
+            if (joinedAt != 0 && !stopped && lastFrame != 0) { frames.Add((float)worked); ticking.Add((float)tickMs); }
+            tickMs = 0;
             if (left > 1) System.Threading.Thread.Sleep((int)left);
             lastFrame = Stopwatch.GetTimestamp();
             // The game stops writing to its log after a thousand lines.
@@ -61,6 +113,12 @@ internal static class AutoTest
         if (over || LongEventHandler.AnyEventNowOrWaiting || !PlayDataLoader.Loaded) return;
         if (!started) { Begin(); return; }
         if (seconds <= 0) return;
+        if (solo)
+        {
+            if (Since(joinedAt) < seconds) { Find.TickManager.CurTimeSpeed = GenCommandLine.TryGetCommandLineArg("coopspeed", out var kept) ? (TimeSpeed)int.Parse(kept) : TimeSpeed.Superfast; return; }
+            stopped = true; int ran = Find.TickManager.TicksGame - startTick;
+            Finish(true, $"alone: {ran} ticks in {Since(joinedAt):N0}s, tick {Find.TickManager.MeanTickTime:N2} ms\n{FrameFacts()}"); return;
+        }
         if (joinedAt != 0 && Session.LastError != null && GenCommandLine.CommandLineArgPassed("coopexpectquit"))
         {
             bool told = Find.WindowStack.IsOpen<Dialog_MessageBox>();
@@ -69,7 +127,7 @@ internal static class AutoTest
             return;
         }
         // The host may still be loading its game.
-        if (Session.LastError != null && joinedAt == 0 && target != null && Session.Stage == Stage.Off && Since(begun) < 60) { JoinTarget(); return; }
+        if (Session.LastError != null && joinedAt == 0 && target != null && Session.Stage == Stage.Off && Since(begun) < 240) { JoinTarget(); return; }
         if (Session.LastError != null) { Finish(false, Session.LastError); return; }
         // The guest leaves when it has compared.
         if (stopped && Session.Stage == Stage.HostWaiting) { Finish(joinedOk, HostFacts + $"; {joins} worlds loaded, {badJoins} of them wrong; {most} guests at once"); return; }
@@ -84,7 +142,7 @@ internal static class AutoTest
         {
             if (Session.Stage == Stage.HostPlaying && Session.ReadyGuests < wantedGuests) return;
             joinedAt = Stopwatch.GetTimestamp(); startTick = Find.TickManager.TicksGame;
-            if (Session.Stage == Stage.HostPlaying) Find.TickManager.CurTimeSpeed = TimeSpeed.Superfast;
+            if (Session.Stage == Stage.HostPlaying) Find.TickManager.CurTimeSpeed = GenCommandLine.TryGetCommandLineArg("coopspeed", out var speed) ? (TimeSpeed)int.Parse(speed) : TimeSpeed.Superfast;
             return;
         }
         if (Session.Stage == Stage.Playing && Directed.Area != null) { Directed.Frame(); if (Directed.Finished && !File.Exists(DoneFile("guest"))) File.WriteAllText(DoneFile("guest"), ""); }
@@ -134,6 +192,9 @@ internal static class AutoTest
             stopped = true; stoppedAt = Stopwatch.GetTimestamp();
             Find.TickManager.CurTimeSpeed = TimeSpeed.Paused;
             int ticks = Find.TickManager.TicksGame - startTick; int frames = Math.Max(1, Session.SyncFrames);
+            RimCoopMod.Say(FrameFacts()); WriteWhy();
+            RimCoopMod.Say("  parts sent: " + string.Join(", ", PartSync.ByName.OrderByDescending(p => p.Value.Bytes).Take(12).Select(p => $"{p.Key} {p.Value.Count} ({p.Value.Bytes / 1024} KB)")));
+            RimCoopMod.Say("  parts sent, by kind: " + string.Join(", ", Net.Kinds.OrderByDescending(p => p.Value.Sent).Take(12).Select(p => $"{p.Key} {p.Value.Count} ({p.Value.Raw / 1024} KB as {p.Value.Sent / 1024} KB)")) + "; slowest parts: " + PartSync.Slowest);
             facts = $"{ticks} ticks in {t:N0}s, tick {Find.TickManager.MeanTickTime:N2} ms, sync {Session.SyncMs / frames:N2} ms per frame (things {Session.ThingMs / frames:N2}, map {Session.MapMs / frames:N2}, zones {Session.ZoneMs / frames:N2}, motion {Session.MotionMs / frames:N2}; first {Session.SyncFirstMs:N1}, later worst {Session.SyncWorstMs:N1} = {Session.SyncWorst}; over 5 ms {Session.SyncSlow} times) over {frames} frames, {ThingSync.Rounds} full rounds, pawns {(Find.CurrentMap?.mapPawns.AllPawnsSpawnedCount ?? 0)}, " +
                 $"sent {(Session.Sent - joinBytes) / 1024} KB = {(Session.Sent - joinBytes) / 1024 / t:N1} KB/s; appeared {ThingSync.Spawns}, gone {ThingSync.Removes}, moved {ThingSync.Moves}, counts {ThingSync.Counts}, growth {ThingSync.Growths}, " +
                 $"details {ThingSync.Details} ({ThingSync.DetailBytes / 1024} KB), steps {PawnMotion.Records}, cells {MapSync.Cells}, marks {MapSync.MarkChanges}, orders {RemoteHand.Done} done {RemoteHand.Refused} refused" +
@@ -143,14 +204,18 @@ internal static class AutoTest
         if (audited || Since(stoppedAt) < 0.8) return;
         Look();
         audited = true;
-        Session.SendWorld(everything: true);
+        var sentBefore = PartSync.ByName.ToDictionary(p => p.Key, p => p.Value); long since = Stopwatch.GetTimestamp();
+        ThingSync.Exactly = true; Session.SendWorld(everything: true); ThingSync.Exactly = false;
+        RimCoopMod.Say($"  parts sent at the end, {Stopwatch.GetElapsedTime(since).TotalMilliseconds:N0} ms: " + string.Join(", ", PartSync.ByName.Select(p => (p.Key, Count: p.Value.Count - sentBefore.GetValueOrDefault(p.Key).Count, Bytes: p.Value.Bytes - sentBefore.GetValueOrDefault(p.Key).Bytes)).Where(p => p.Count > 0).OrderByDescending(p => p.Bytes).Take(12).Select(p => $"{p.Key} {p.Count} ({p.Bytes / 1024} KB)"))); WriteWhy();
         var hash = StateHash.Take(); ulong map = MapSync.Hash(); string zones = ZoneSync.Describe();
         Session.Send(Msg.Audit, w => { hash.Write(w); w.Write(map); w.Write(zones); var warmth = MapSync.Warmth(); w.Write(warmth.Count); foreach (var (cell, degrees) in warmth) { w.Write(cell); w.Write(degrees); } });
         WriteObjects(); WriteRooms(); PartSync.Write(Path.Combine(GenFilePaths.SaveDataFolderPath, "parts.xml")); books = Integrity.Look(); RimCoopMod.Say(books); RimCoopMod.Say(Pointers.Describe());
         RimCoopMod.Say("orders done: " + string.Join(", ", Orders.DoneByName.OrderByDescending(p => p.Value).Select(p => $"{p.Key[(p.Key.LastIndexOf('.') + 1)..]} {p.Value}")));
     }
+    /// <summary>On a guest: what made the picture stand still for a moment.</summary>
+    internal static void Heard(Msg kind, long size, double ms) { if (Active && ms > 25 && !stopped) RimCoopMod.Say($"slow: {kind}{(kind == Msg.Parts ? " " + PartSync.LastApplied : "")} of {size / 1024} KB took {ms:N0} ms" + (joinedAt != 0 ? $", {Since(joinedAt):N1}s after joining" : "") + $"; {GC.GetTotalPauseDuration().TotalMilliseconds:N0} ms of clean-ups so far"); }
     static long joinBytes;
-    internal static void JoinSent(long bytes) => joinBytes = bytes;
+    internal static void JoinSent(long bytes) { joinBytes = bytes; Net.Kinds.Clear(); }
 
     /// <summary>Awkward cases that a random map only sometimes has.</summary>
     internal static void BeforeSnapshot()
@@ -281,6 +346,7 @@ internal static class AutoTest
         text.AppendLine($"  host:  {host}\n  guest: {mine}");
         if (map != null) text.AppendLine($"  orders: drafted {soldier?.Drafted}, at goal {soldier?.Position == goal} ({soldier?.Position} of {goal}), wall planned {site.GetThingList(map).Any(x => x.def.IsBlueprint || x.def.IsFrame || x.def == ThingDefOf.Wall)}, " +
             $"mine marks {map.designationManager.AllDesignations.Count(d => d.def == DesignationDefOf.Mine)} of {wantedMarks}, zones {map.zoneManager.AllZones.Count}, work order '{orderGiven}', guest paused {paused} and resumed {resumed}");
+        text.AppendLine(FrameFacts());
         text.Append($"  applying took {Session.ApplyMs / frames:N2} ms per update (worst {Session.ApplyWorstMs:N1}), got {Session.Got / 1024} KB, failures {ThingSync.Failures}, reused {Fragment.Reused}, created {Fragment.Created}, blocked ticks {SingleTickGate.Blocked}");
         StateHash.Dump(Path.Combine(GenFilePaths.SaveDataFolderPath, "end.tsv"));
         Finish(things && pawns && cells && zoned && warm && (Fuzz.On || Directed.Area != null || Session.Me != 1 || paused && resumed) && ThingSync.Failures == 0, text.ToString());
@@ -319,11 +385,14 @@ internal static class AutoTest
         if (GenCommandLine.TryGetCommandLineArg("cooptest", out var text)) int.TryParse(text, out seconds);
         if (GenCommandLine.TryGetCommandLineArg("coophost", out var port))
         {
+            if (Current.ProgramState == ProgramState.Entry && !loading && GenCommandLine.TryGetCommandLineArg("coopsave", out var save)) { loading = true; begun = Stopwatch.GetTimestamp(); GameDataSaveLoader.LoadGame(save); }
             if (Current.ProgramState != ProgramState.Playing) return;
+            if (loading) RimCoopMod.Say($"the save was loaded in {Since(begun):N1}s: {Find.Maps.Count} maps, {Find.Maps.Sum(m => m.listerThings.AllThings.Count)} things, {Find.Maps.Sum(m => m.mapPawns.AllPawnsSpawnedCount)} pawns on them, {Find.WorldPawns.AllPawnsAliveOrDead.Count} elsewhere");
             if (Shots && !MenuShown(MainButtonDefOf.Menu)) return;
             started = true;
             Prefs.AutomaticPauseMode = AutomaticPauseMode.Never;
             if (Shots) { Prefs.VolumeMaster = 0f; Pointers.Pretend = Circle; }
+            if (solo) { joinedAt = Stopwatch.GetTimestamp(); startTick = Find.TickManager.TicksGame; Find.TickManager.CurTimeSpeed = GenCommandLine.TryGetCommandLineArg("coopspeed", out var pace) ? (TimeSpeed)int.Parse(pace) : TimeSpeed.Superfast; return; }
             if (GenCommandLine.TryGetCommandLineArg("coopcrowd", out var crowd)) Crowd(int.Parse(crowd));
             if (GenCommandLine.CommandLineArgPassed("cooprich")) Testbed.Build();
             if (Directed.Area != null) Directed.Prepare();

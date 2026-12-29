@@ -103,6 +103,8 @@ internal static class PartSync
 
     /// <summary>Items the host named but never sent. Should stay empty.</summary>
     internal static readonly List<string> Missing = new();
+    /// <summary>What takes the host longest to look at.</summary>
+    internal static string Slowest => string.Join(", ", units.OrderByDescending(u => u.CostMs).Take(6).Select(u => $"{u.Part.Name} {u.Id} {u.CostMs:N1} ms"));
 
     // ---- what there is
 
@@ -226,7 +228,8 @@ internal static class PartSync
 
     static void LookHistory(History h)
     {
-        Scribe_Collections.Look(ref h.autoRecorderGroups, "groups", LookMode.Deep); Scribe_Deep.Look(ref h.historyEventsManager, "events");
+        Scribe_Collections.Look(ref h.autoRecorderGroups, "groups", LookMode.Deep);
+        ShortMemory.On = true; try { Scribe_Deep.Look(ref h.historyEventsManager, "events"); } finally { ShortMemory.On = false; }
         Scribe_Values.Look(ref h.lastPsylinkAvailable, "psylink"); Scribe_Values.Look(ref h.lastTickPlayerRaidedSomeone, "raided");
         Scribe_Values.Look(ref h.mechanitorEverDied, "m1"); Scribe_Values.Look(ref h.mechlinkEverAvailable, "m2"); Scribe_Values.Look(ref h.mechanoidDatacoreReadOrLost, "m3");
         Scribe_Values.Look(ref h.mechanoidDatacoreOpportunityAvailable, "m4"); Scribe_Values.Look(ref h.everThirdTrimesterPregnancy, "m5"); Scribe_Values.Look(ref h.everCapturedUnrecruitablePawn, "m6");
@@ -258,9 +261,16 @@ internal static class PartSync
     static void SetQuests(List<Quest> now, List<Quest> added, List<Quest> gone, List<Quest> loaded)
     {
         var manager = Current.Game.questManager; Fill(manager.allQuests, now);
-        manager.cachedExtraFactionQuestParts.Clear(); manager.cachedSituationalThoughtQuestParts.Clear(); manager.questsInDisplayOrder.Clear();
+        manager.cachedExtraFactionQuestParts.Clear(); manager.cachedSituationalThoughtQuestParts.Clear();
         manager.activeQuests.Clear(); manager.historicalQuests.Clear();
-        foreach (var quest in now) { manager.AddToCache(quest); (quest.Historical ? manager.historicalQuests : manager.activeQuests).Add(quest); }
+        // The game's own way of adding one sorts the whole list again each time, and an old colony has hundreds.
+        Fill(manager.questsInDisplayOrder, now.OrderBy(q => q.TicksSinceAppeared).ToList());
+        foreach (var quest in now)
+        {
+            foreach (var part in quest.PartsListForReading)
+                if (part is QuestPart_SituationalThought thought) manager.cachedSituationalThoughtQuestParts.Add(thought); else if (part is QuestPart_ExtraFaction faction) manager.cachedExtraFactionQuestParts.Add(faction);
+            (quest.Historical ? manager.historicalQuests : manager.activeQuests).Add(quest);
+        }
     }
 
     static void SetLetters(List<Letter> now, List<Letter> added, List<Letter> gone, List<Letter> loaded)
@@ -320,7 +330,7 @@ internal static class PartSync
         foreach (var part in parts)
         {
             Refresh(part); part.OrderChanged = false;
-            foreach (var unit in part.Units.Values) { Measure(unit, out _); unit.Hurry = false; Later(unit); }
+            foreach (var unit in part.Units.Values) { Measure(unit, out _); unit.Hurry = unit.Force = false; Later(unit); }
         }
         ByName.Clear(); Sent = Bytes = Checked = 0;
     }
@@ -349,7 +359,7 @@ internal static class PartSync
     {
         long start = Stopwatch.GetTimestamp();
         var xml = Fragment.Save(new[] { unit.Part.Saved(unit.Item) }); int hash = StableHash(xml);
-        changed = hash != unit.Hash; unit.Hash = hash;
+        changed = hash != unit.Hash; unit.Hash = hash; if (unit.Item is Pawn pawn) AutoTest.Why(pawn, xml, unit.Part.Name);
         unit.CostMs = Stopwatch.GetElapsedTime(start).TotalMilliseconds; Checked++;
         return xml;
     }
@@ -481,7 +491,7 @@ internal static class PartSync
     // ---- replica
 
     internal static void BeginReplica() { End(); Build(); }
-    internal static int Applied;
+    internal static int Applied; internal static string LastApplied = "";
 
     internal static void Apply(BinaryReader message)
     {
@@ -490,6 +500,7 @@ internal static class PartSync
         if (r.ReadBoolean()) { order = new(); for (int n = r.ReadInt32(); n > 0; n--) order.Add(r.ReadString()); }
         if (r.ReadBoolean()) xml = r.ReadBytes(r.ReadInt32());
         if (index >= parts.Count || (parts[index].Map?.uniqueID ?? -1) != map) throw new InvalidDataException($"part {index} of map {map}");
+        LastApplied = parts[index].Name;
         try { parts[index].Apply(order, xml); Applied++; Derived.PartApplied(parts[index].Name, parts[index].Map); }
         catch (Exception e) { ThingSync.Failures++; RimCoopMod.Complain($"could not update {parts[index].Name}: {e}"); }
         foreach (var (where, cell) in dirtyLater) where.mapDrawer.MapMeshDirty(cell, MapMeshFlagDefOf.Plan);

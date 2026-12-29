@@ -28,6 +28,8 @@ internal static partial class Directed
             first.innerContainer.TryAdd(being); being.TryGetComp<CompHoldingPlatformTarget>()?.Notify_HeldOnPlatform(first.innerContainer);
         });
         SeenPictures();
+        Setup("barrel", () => { var barrel = (Building_FermentingBarrel)Build("FermentingBarrel", "barrel"); barrel.AddWort(25); barrel.Progress = 0.5f; });
+        Setup("style", () => { Find.IdeoManager.classicMode = true; Find.IdeoManager.selectedStyleCategories = new List<StyleCategoryDef> { WorksStyle("Rustic") }; Specials.StylesChanged(); });
         // The Dark area goes on from the first level; here nobody has touched it yet.
         Setup("monolith", () =>
         {
@@ -74,6 +76,10 @@ internal static partial class Directed
 
     static void SeenHostLater()
     {
+        // The last bit is less than a step. Nobody may take the beer away before the guest has looked.
+        foreach (var worker in map.mapPawns.FreeColonistsSpawned) worker.workSettings?.DisableAll();
+        ((Building_FermentingBarrel)Marked<Thing>("barrel")).Progress = 0.99999f;
+        Find.IdeoManager.selectedStyleCategories.Clear(); Specials.StylesChanged();
         // Somebody who stands there drafted goes on with the same job, so nothing but the load in the hands is new.
         if (Marked<Pawn>("porter").carryTracker.TryStartCarry(Marked<Thing>("burden"), 20, reserve: false) == 0) throw new System.Exception("cannot carry it");
         var one = Marked<Pawn>("restyled"); one.style.nextHairColor = SeenGreen; one.style.FinalizeHairColor();
@@ -101,6 +107,8 @@ internal static partial class Directed
             if (lying.IndistinguishableFrom(SeenBlue) && SeenIn<PawnRenderNode_Apparel>(Marked<Pawn>("restyled"), g => g.Color.IndistinguishableFrom(SeenBlue))) return true;
             throw new System.Exception($"{shirt} is {shirt.DrawColor}, its picture on the ground {lying}");
         }, 10f);
+        yield return new("host: beer is ready", () => { }, () => ((Building_FermentingBarrel)Marked<Thing>("barrel")).Fermented, 25f);
+        yield return new("host: the last style is given up", () => { }, () => Find.IdeoManager.selectedStyleCategories.Count == 0 && Specials.StylesShown == "", 10f);
         yield return new("host: a body becomes a skeleton", () => { }, () => SeenIn<PawnRenderNode_Body>(SeenBody, g => g.path == SeenBody.story.bodyType.bodyDessicatedGraphicPath), 20f);
         yield return new("host: the scenario's mechanoids are called off", () => { }, () => SeenPursuers.questCompleted, 10f);
         yield return new("host: a new quest knows its place and what lies there", () => { },
@@ -126,6 +134,7 @@ internal static partial class Directed
 
     static IEnumerable<Case> SeenCases()
     {
+        yield return new("host: the style of the save is known", () => { }, () => Specials.StylesShown == "Rustic");
         // What follows on the host must reach a picture that has been made already.
         yield return new("host: pictures are made", () => { }, () => SeenIn<PawnRenderNode_Hair>(Marked<Pawn>("restyled"), g => g.Color.IndistinguishableFrom(UnityEngine.Color.white)) && SeenIn<PawnRenderNode_Apparel>(Marked<Pawn>("restyled"), g => !g.Color.IndistinguishableFrom(SeenBlue)) && SeenIn<PawnRenderNode_Body>(SeenBody, g => g.path == SeenBody.story.bodyType.bodyNakedGraphicPath));
         yield return new("host: nobody has promised to walk anywhere", () => { }, () => map.pawnDestinationReservationManager.reservedDestinations.Count == 0);

@@ -86,7 +86,12 @@ internal static class ZoneSync
                 // The zone registers itself as a haul destination while it finishes loading, so it needs its map by then.
                 zone.zoneManager = manager;
                 manager.allZones.Add(zone);
-                foreach (var cell in zone.cells) manager.AddZoneGridCell(zone, cell);
+                foreach (var cell in zone.cells)
+                {
+                    // Another zone gave this one up, and is only told of in a moment.
+                    if (manager.ZoneAt(cell) is { } other && other != zone && other.cells.Remove(cell)) { manager.ClearZoneGridCell(cell); (other as ISlotGroupParent)?.GetSlotGroup()?.Notify_LostCell(cell); }
+                    manager.AddZoneGridCell(zone, cell);
+                }
             }
         });
         foreach (var zone in loaded.OfType<Zone>())

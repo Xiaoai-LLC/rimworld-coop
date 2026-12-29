@@ -46,7 +46,7 @@ internal static partial class Specials
     // ---- guest
 
     /// <summary>The guest's game has loaded the host's world.</summary>
-    internal static void Joined() { DebugSettings.godMode = false; }
+    internal static void Joined() { DebugSettings.godMode = false; styles = StylesNow(); }
 
     /// <summary>What things cost depends on the difficulty and is worked out once.</summary>
     internal static void DifficultyMayDiffer()
@@ -227,10 +227,12 @@ internal static partial class Specials
     }
 
     static string styles = "";
+    internal static string StylesShown => styles;
+    static string StylesNow() => string.Join(",", Find.IdeoManager.selectedStyleCategories?.Select(c => c.defName) ?? Array.Empty<string>());
     /// <summary>Which look is chosen for the colony decides what the build menu shows.</summary>
     internal static void StylesChanged()
     {
-        string now = string.Join(",", Find.IdeoManager.selectedStyleCategories.Select(c => c.defName)); if (now == styles) return;
+        string now = StylesNow(); if (now == styles) return;
         styles = now;
         if (Faction.OfPlayerSilentFail?.ideos?.PrimaryIdeo is { } ideo) { ideo.style.ResetStylesForThingDef(); ideo.RecachePossibleBuildables(); }
         foreach (var category in DefDatabase<DesignationCategoryDef>.AllDefsListForReading) category.DirtyCache();
@@ -245,6 +247,15 @@ internal static partial class Specials
         // Otherwise each game makes up its own name when it loads one without.
         foreach (var policy in ((IEnumerable<Policy>)Current.Game.outfitDatabase.AllOutfits).Concat(Current.Game.drugPolicyDatabase.AllPolicies).Concat(Current.Game.foodRestrictionDatabase.AllFoodRestrictions).Concat(Current.Game.readingPolicyDatabase.AllReadingPolicies))
             if (policy.label.NullOrEmpty()) policy.label = "UnnamedPolicy".CanTranslate() ? "UnnamedPolicy".Translate().ToString() : "Policy " + policy.id;
+        OwnNumbers(Current.Game.outfitDatabase.AllOutfits); OwnNumbers(Current.Game.drugPolicyDatabase.AllPolicies);
+        OwnNumbers(Current.Game.foodRestrictionDatabase.AllFoodRestrictions); OwnNumbers(Current.Game.readingPolicyDatabase.AllReadingPolicies);
+    }
+
+    /// <summary>In an old colony all policies can have the number 0, and only the names tell them apart. Everybody who follows one points to the policy itself, so it can get another number.</summary>
+    static void OwnNumbers<T>(List<T> policies) where T : Policy
+    {
+        var taken = new HashSet<int>(); int last = policies.Count == 0 ? 0 : policies.Max(p => p.id);
+        foreach (var policy in policies) if (!taken.Add(policy.id)) taken.Add(policy.id = ++last);
     }
 }
 

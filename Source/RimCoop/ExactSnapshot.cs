@@ -111,3 +111,27 @@ internal static class KeepOtherOwners
         return false;
     }
 }
+
+/// <summary>
+/// The game writes down when every meal was eaten and every word spoken, without end: a third of the save of an old colony.
+/// The guest gets the latest of each kind. The rules that ask for more run on the host.
+/// </summary>
+[HarmonyPatch(typeof(RimWorld.HistoryEventsManager), nameof(RimWorld.HistoryEventsManager.ExposeData))]
+internal static class ShortMemory
+{
+    const int Latest = 20;
+    internal static bool On;
+    static void Prefix(RimWorld.HistoryEventsManager __instance, out DefMap<RimWorld.HistoryEventDef, RimWorld.HistoryEventsManager.HistoryEventRecords>? __state)
+    {
+        __state = null; if (Scribe.mode != LoadSaveMode.Saving || !On && !ExactSnapshot.Saving) return;
+        __state = __instance.colonistEvents; var few = new DefMap<RimWorld.HistoryEventDef, RimWorld.HistoryEventsManager.HistoryEventRecords>();
+        foreach (var def in DefDatabase<RimWorld.HistoryEventDef>.AllDefsListForReading)
+        {
+            var all = __state[def]; if (all.ticksGame == null) continue;
+            few[def] = new() { ticksGame = Last(all.ticksGame), customGoodwill = Last(all.customGoodwill) };
+        }
+        __instance.colonistEvents = few;
+    }
+    static System.Collections.Generic.List<int> Last(System.Collections.Generic.List<int> all) => all.Count <= Latest ? all : all.GetRange(all.Count - Latest, Latest);
+    static void Finalizer(RimWorld.HistoryEventsManager __instance, DefMap<RimWorld.HistoryEventDef, RimWorld.HistoryEventsManager.HistoryEventRecords>? __state) { if (__state != null) __instance.colonistEvents = __state; }
+}

@@ -90,7 +90,7 @@ internal static class Intents
         bool now = Find.WindowStack.WindowsForcePause || Find.TilePicker.Active;
         if (now != Holding) { Holding = now; Ask(Act.Hold, w => w.Write(now)); }
         // What the player looks at is kept fresher than the rest.
-        int seen = (Find.Selector.SingleSelectedThing as Pawn)?.thingIDNumber ?? 0;
+        int seen = Find.Selector.SingleSelectedThing?.thingIDNumber ?? 0;
         if (seen != lookedAt) { lookedAt = seen; Ask(Act.Look, w => w.Write(seen)); }
     }
     internal static void Reset() { Holding = false; lookedAt = 0; }

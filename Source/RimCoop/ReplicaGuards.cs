@@ -50,6 +50,8 @@ internal static class ReplicaGuards
         yield return Find(typeof(LifeStageWorker_HumanlikeAdult), "Notify_LifeStageStarted");
         yield return Find(typeof(Pawn_NeedsTracker), "AddOrRemoveNeedsAsAppropriate");
         yield return Find(typeof(Pawn_PsychicEntropyTracker), "SetInitialPsyfocusLevel");
+        // Rituals that somebody still has to go through: the host's list is in its save.
+        yield return Find(typeof(RitualObligationTrigger_EveryMember), "Notify_GameStarted");
         // Side effects of buildings and rooms.
         yield return Find(typeof(AutoHomeAreaMaker), "ShouldAdd");
         yield return Find(typeof(AutoBuildRoofAreaSetter), "TryGenerateAreaFor");
@@ -89,7 +91,7 @@ internal static class KeepPicture { static bool Prefix() => !SameLifeStage.Quiet
 
 /// <summary>Quitting must tell the other player at once, or they wait until the connection times out.</summary>
 [HarmonyPatch(typeof(Root), nameof(Root.Shutdown))]
-internal static class SayGoodbye { static void Prefix() => Session.Leave(null, toMenu: false); }
+internal static class SayGoodbye { static void Prefix() { Session.Leave(null, toMenu: false); Net.FinishGoodbyes(); } }
 
 [HarmonyPatch(typeof(GenScene), nameof(GenScene.GoToMainMenu))]
 internal static class EndWithGame { static void Prefix(bool __runOriginal) { if (__runOriginal) Session.Leave(null, toMenu: false); } }

@@ -1,5 +1,5 @@
 """Compares every object of the host with the guest's copy, field by field: compare.py RUNFOLDER [GUEST]"""
-import collections, sys
+import collections, os, re, sys
 import xml.etree.ElementTree as ET
 
 def flat(node, path='', out=None):
@@ -52,7 +52,16 @@ print(f'compared {len(a)} parts of the world: {len(unlike)} differ')
 def leaves(text):
     try: return flat(ET.fromstring(text))
     except ET.ParseError: return {'': text}
-for key in sorted(unlike)[:25]:
+# When a message was shown counts from the start of the program, and the other numbers only count time, so both sides count for themselves (PartSync.clocks).
+source = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'Source', 'RimCoop', 'PartSync.cs'), encoding='utf-8').read()
+clocks = '|'.join(re.findall(r'"(\w+)"', re.search(r'> clocks = new\(\) \{(.*?)\}', source, re.S)[1]))
+def timeless(text):
+    # The game shuffles the cells of a plan or zone whenever something reads them.
+    text = re.sub(r'<cells>(.*?)</cells>', lambda m: '<cells>' + ''.join(sorted(re.findall(r'<li>[^<]*</li>', m[1]))) + '</cells>', text or '', flags=re.S)
+    return re.sub(rf'<({clocks})>[^<]*</\1>', '', text)
+shown = [key for key in unlike if key not in a or key not in b or timeless(a[key]) != timeless(b[key])]
+print(f'  of these, {len(unlike) - len(shown)} only in numbers that count time or in the order of cells; others {len(shown)}: ' + ', '.join(f'{n} {c}' for n, c in collections.Counter(k[0] for k in shown).most_common()))
+for key in sorted(shown)[:25]:
     if key not in a or key not in b: print('  ', *key, 'only at the', 'host' if key in a else 'guest', (a.get(key) or b.get(key))[:160]); continue
     x, y = leaves(a[key]), leaves(b[key]); differ = [k for k in x.keys() | y.keys() if x.get(k) != y.get(k)]
     print('  ', *key, f'{len(differ)} values:', '; '.join(f'{k} host {x.get(k)!r:.40} guest {y.get(k)!r:.40}' for k in sorted(differ)[:3]))

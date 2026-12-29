@@ -20,6 +20,13 @@ internal static class Session
 
     static Net? net;
     static byte[]? arrived;
+    /// <summary>On a guest: a world is on its way, and the slices of it that have come. Those may be faster than the message that announces them.</summary>
+    static bool coming; static int comingFrom, comingSize, comingCount; static byte[]?[] slices = Array.Empty<byte[]?>();
+    internal static float Progress => slices.Length == 0 ? 0f : (float)comingCount / slices.Length;
+    /// <summary>On the host: worlds that are still being packed, apart from the game.</summary>
+    static readonly List<(System.Threading.Tasks.Task<byte[]> Packed, int Size, int Generation, List<Guest> To, long Since)> leaving = new();
+    /// <summary>When this guest began to join, and when the last world had come.</summary>
+    static long joiningAt, arrivedAt;
     static bool goToMenu;
     static string? endedBecause;
     static long lastClock;
@@ -130,7 +137,7 @@ internal static class Session
         Wire(net);
         net.Connected += _ => net?.Send(Msg.Hello, w => { w.Write(Net.Protocol); w.Write(Fingerprint); w.Write(Player.OwnName); });
         net.Disconnected += (_, why) => Leave(why == "RemoteConnectionClose" ? "RimCoop.WhyHostLeft" : "RimCoop.WhyLost");
-        Stage = Stage.Joining;
+        Stage = Stage.Joining; joiningAt = Stopwatch.GetTimestamp();
         // The game stops when another window is in front, unless the player has set it otherwise, and then it would never finish joining.
         UnityEngine.Application.runInBackground = true;
         RimCoopMod.Say($"joining {address}:{port}");
@@ -142,7 +149,7 @@ internal static class Session
     {
         if (IsReplica) { abandoned = true; goToMenu |= toMenu; }
         if (why != null && Stage != Stage.Off) endedBecause = why;
-        net?.Dispose(); net = null; arrived = null; early.Clear(); guests.Clear(); players = new(); Me = 0; Generation = 0; Pointers.Reset();
+        net?.Dispose(); net = null; arrived = null; coming = false; slices = Array.Empty<byte[]?>(); comingFrom = comingCount = 0; leaving.Clear(); early.Clear(); guests.Clear(); players = new(); Me = 0; Generation = 0; Pointers.Reset();
         EndSync(); Known.Clear(); view = null;
         SyncMs = ThingMs = MapMs = ZoneMs = PartMs = MotionMs = SyncFirstMs = SyncWorstMs = ApplyMs = ApplyWorstMs = 0; SyncFrames = SyncSlow = 0;
         if (why != null) { LastError = why; RimCoopMod.Say("session ended, " + why); }
@@ -172,7 +179,8 @@ internal static class Session
             catch (Exception e) { RimCoopMod.Complain($"message {kind} of {guest} failed: {e}"); Refuse(guest, "RimCoop.WhyError"); }
             return;
         }
-        try { Handle(kind, body); }
+        long since = Stopwatch.GetTimestamp(); long size = body.BaseStream.Length;
+        try { Handle(kind, body); AutoTest.Heard(kind, size, Stopwatch.GetElapsedTime(since).TotalMilliseconds); }
         catch (Exception e)
         {
             RimCoopMod.Complain($"message {kind} failed: {e}");
@@ -236,6 +244,7 @@ internal static class Session
             bool calm = Stage != Stage.HostPlaying || MapsChanged || Since(settledAt) > 0.5 || guests.Exists(g => g.Wants && Since(g.WantsAt) > 3);
             if (calm && guests.Exists(g => g.Wants)) SendSnapshot();
         }
+        SendPacked();
         if (Stage != Stage.HostPlaying) return;
         // For those who were playing already. Whoever is only coming catches up, and so does somebody whose game takes far too long.
         if (holding && !MapsChanged && (Since(heldAt) > 90 || !guests.Exists(g => g.HasWorld && g.Welcomed && !g.Ready))) holding = false;
@@ -311,7 +320,17 @@ internal static class Session
                 break;
             case Msg.Pointers: if (Stage == Stage.Playing) Pointers.HearAll(body); break;
             case Msg.Snapshot:
-                Generation = body.ReadUInt16(); arrived = body.ReadBlock(); early.RemoveAll(e => e.Generation < Generation);
+                Generation = body.ReadUInt16(); coming = true; early.RemoveAll(e => e.Generation < Generation);
+                PutTogether();
+                break;
+            case Msg.WorldPart:
+                int from = body.ReadUInt16(), size = body.ReadInt32(), count = body.ReadUInt16(), at = body.ReadUInt16();
+                // Of a world that another has replaced meanwhile.
+                if (from < Generation || from < comingFrom) break;
+                if (from != comingFrom || slices.Length == 0) { comingFrom = from; comingSize = size; comingCount = 0; slices = new byte[]?[count]; }
+                if (size != comingSize || count != slices.Length || at >= count || slices[at] != null) throw new InvalidDataException("The world came in pieces that do not fit together");
+                slices[at] = Rest(body); comingCount++;
+                PutTogether();
                 break;
             case Msg.IntentResult:
                 int about = body.ReadInt32(); string reason = body.ReadString();
@@ -321,16 +340,24 @@ internal static class Session
             case Msg.Pawns:
                 int about2 = body.ReadUInt16();
                 if (about2 < Generation) break;
-                if (Loads || about2 > Generation) early.Add((kind, about2, Rest(body))); else PawnMotion.Apply(body);
+                if (Loads || about2 > Generation) Keep(kind, about2, Rest(body)); else PawnMotion.Apply(body);
                 break;
-            default: if (Loads) early.Add((kind, Generation, Rest(body))); else if (Stage == Stage.Playing) Apply(kind, body); break;
+            default: if (Loads) Keep(kind, Generation, Rest(body)); else if (Stage == Stage.Playing) Apply(kind, body); break;
         }
     }
 
     /// <summary>A world has come or is on its way, and what else arrives is about that one.</summary>
-    static bool Loads => arrived != null || Stage is Stage.Joining or Stage.Loading;
-    /// <summary>What the host has sent meanwhile. Its game does not wait.</summary>
-    static readonly List<(Msg Kind, int Generation, byte[] Body)> early = new();
+    static bool Loads => coming || arrived != null || Stage is Stage.Joining or Stage.Loading;
+    /// <summary>What the host has sent meanwhile, packed. Its game does not wait.</summary>
+    static readonly List<(Msg Kind, int Generation, byte[] Body, int Size)> early = new();
+    static void Keep(Msg kind, int generation, byte[] body) => early.Add((kind, generation, body.Length > 500 ? Packing.Pack(body) : body, body.Length));
+
+    static void PutTogether()
+    {
+        if (!coming || comingFrom != Generation || slices.Length == 0 || comingCount < slices.Length) return;
+        var packed = new byte[slices.Sum(s => s!.Length)]; int at = 0; foreach (var slice in slices) { slice!.CopyTo(packed, at); at += slice.Length; }
+        arrivedAt = Stopwatch.GetTimestamp(); arrived = Packing.Unpack(packed, comingSize); coming = false; slices = Array.Empty<byte[]?>(); comingCount = 0;
+    }
 
     static void CatchUp()
     {
@@ -340,9 +367,9 @@ internal static class Session
         // For the same reason they may have come before the pawn that takes them. The last step of each is where it stands now.
         all = all.OrderBy(e => e.Kind == Msg.Pawns).ToList();
         bool before = Orders.Applying; Orders.Applying = true;
-        try { foreach (var (kind, _, body) in all) { using var r = new BinaryReader(new MemoryStream(body, writable: false)); if (kind == Msg.Pawns) PawnMotion.Apply(r); else Apply(kind, r); if (Stage != Stage.Playing) return; } }
+        try { foreach (var (kind, _, body, size) in all) { using var r = new BinaryReader(new MemoryStream(size > 500 ? Packing.Unpack(body, size) : body, writable: false)); if (kind == Msg.Pawns) PawnMotion.Apply(r); else Apply(kind, r); if (Stage != Stage.Playing) return; } }
         finally { Orders.Applying = before; }
-        RimCoopMod.Say($"caught up with {all.Count} messages of {all.Sum(e => (long)e.Body.Length) / 1024} KB");
+        RimCoopMod.Say($"caught up with {all.Count} messages of {all.Sum(e => (long)e.Size) / 1024} KB");
     }
 
     static void Apply(Msg kind, BinaryReader body)
@@ -424,24 +451,38 @@ internal static class Session
             return;
         }
         // From here on, everything that changes is what the guests do not know yet.
-        ThingSync.Begin(); MapSync.Begin(); ZoneSync.Begin(); PartSync.Begin(); Refresh.Begin(); PawnMotion.Reset();
+        long writtenMs = watch.ElapsedMilliseconds;
+        ThingSync.Begin(somebodyStays: Stage == Stage.HostPlaying && !again); MapSync.Begin(); ZoneSync.Begin(); PartSync.Begin(); Refresh.Begin(); PawnMotion.Reset();
+        long begunMs = watch.ElapsedMilliseconds;
         mapsSent.Clear(); foreach (var map in Find.Maps) mapsSent.Add(map.uniqueID);
         var raw = File.ReadAllBytes(path);
         File.Delete(path);
-        long savedMs = watch.ElapsedMilliseconds, before = net!.BytesSent;
         if (again) Generation++;
         var world = StateHash.Take();
         foreach (var guest in to)
         {
             guest.Wants = guest.Ready = guest.Holds = false; guest.HasWorld = true; guest.Focus = 0; guest.Generation = Generation; guest.Sent = world;
-            if (!net.Listeners.Contains(guest.Peer)) net.Listeners.Add(guest.Peer);
+            if (!net!.Listeners.Contains(guest.Peer)) net.Listeners.Add(guest.Peer);
         }
-        net.SendTo(to.Select(g => g.Peer).ToList(), Msg.Snapshot, w => { w.Write((ushort)Generation); w.WriteBlock(raw); });
+        net!.SendTo(to.Select(g => g.Peer).ToList(), Msg.Snapshot, w => w.Write((ushort)Generation));
+        net.BeginStream();
+        leaving.Add((System.Threading.Tasks.Task.Run(() => Packing.PackWell(raw)), raw.Length, Generation, to, Stopwatch.GetTimestamp()));
         Stage = Stage.HostPlaying;
         SharedDialogs.Welcome(to);
-        AutoTest.JoinSent(net.BytesSent);
-        RimCoopMod.Say($"snapshot for {string.Join(", ", to)}: {raw.Length / 1024} KB raw, {(net.BytesSent - before) / 1024 / to.Count} KB sent, others told in {flushedMs} ms, saved in {savedMs - flushedMs} ms, packed in {watch.ElapsedMilliseconds - savedMs} ms, {world}");
+        RimCoopMod.Say($"snapshot for {string.Join(", ", to)}: {raw.Length / 1024} KB; the game stood still for {watch.ElapsedMilliseconds} ms (others told {flushedMs}, saved {writtenMs - flushedMs}, looked at {begunMs - writtenMs}, rest {watch.ElapsedMilliseconds - begunMs}), {world}");
         if (AutoTest.Active) StateHash.Dump(Path.Combine(GenFilePaths.SaveDataFolderPath, "joined.tsv"));
+    }
+
+    static void SendPacked()
+    {
+        while (leaving.Count > 0 && leaving[0].Packed.IsCompleted)
+        {
+            var (packed, size, generation, to, since) = leaving[0]; leaving.RemoveAt(0);
+            var peers = to.Where(g => guests.Contains(g) && g.Generation == generation && g.RefusedAt == 0).Select(g => g.Peer).ToList();
+            var bytes = packed.GetAwaiter().GetResult(); net!.SendWorld(peers, generation, bytes, size);
+            AutoTest.JoinSent(net.BytesSent);
+            RimCoopMod.Say($"the world is on its way to {peers.Count}: {bytes.Length / 1024} KB, packed {Since(since) * 1000:N0} ms after it was saved");
+        }
     }
 
     static void LoadSnapshot()
@@ -467,12 +508,12 @@ internal static class Session
         foreach (var map in Find.Maps) map.pawnDestinationReservationManager.reservedDestinations.Clear();
         Stage = Stage.Playing;
         // Another map came or went while this game was loading. The next world is here already.
-        if (arrived != null) return;
+        if (arrived != null || coming) return;
         var mine = StateHash.Take();
         net!.Send(Msg.Ready, w => { w.Write((ushort)Generation); mine.Write(w); });
         CatchUp(); if (Stage != Stage.Playing) return;
         view?.Restore(); view = null;
-        RimCoopMod.Say("joined: " + mine);
+        RimCoopMod.Say($"joined: {mine}; the world came {Stopwatch.GetElapsedTime(joiningAt, arrivedAt).TotalSeconds:N1}s after asking for it, and was open {Since(arrivedAt):N1}s later");
         if (AutoTest.Active) StateHash.Dump(Path.Combine(GenFilePaths.SaveDataFolderPath, "joined.tsv"));
     }
 
@@ -503,7 +544,7 @@ internal static class Session
     /// <param name="everything">Look at the whole world at once instead of a part per frame.</param>
     internal static void SendWorld(bool everything = false)
     {
-        long start = Stopwatch.GetTimestamp();
+        long start = Stopwatch.GetTimestamp(); var cleaned = GC.GetTotalPauseDuration();
         ThingSync.Send(net!, everything); long things = Stopwatch.GetTimestamp();
         MapSync.Send(net!, everything); long map = Stopwatch.GetTimestamp();
         ZoneSync.Send(net!, everything); long zones = Stopwatch.GetTimestamp();
@@ -521,7 +562,7 @@ internal static class Session
         if (ms > 5) SyncSlow++;
         if (ms <= SyncWorstMs) return;
         SyncWorstMs = ms;
-        SyncWorst = $"frame {SyncFrames}: things {Stopwatch.GetElapsedTime(start, things).TotalMilliseconds:N1}, map {Stopwatch.GetElapsedTime(things, map).TotalMilliseconds:N1}, zones {Stopwatch.GetElapsedTime(map, zones).TotalMilliseconds:N1}, parts {Stopwatch.GetElapsedTime(zones, parts).TotalMilliseconds:N1}, motion {Stopwatch.GetElapsedTime(parts).TotalMilliseconds:N1}{(cleaning ? ", with a memory clean-up" : "")}";
+        SyncWorst = $"frame {SyncFrames}: things {Stopwatch.GetElapsedTime(start, things).TotalMilliseconds:N1}, map {Stopwatch.GetElapsedTime(things, map).TotalMilliseconds:N1}, zones {Stopwatch.GetElapsedTime(map, zones).TotalMilliseconds:N1}, parts {Stopwatch.GetElapsedTime(zones, parts).TotalMilliseconds:N1}, motion {Stopwatch.GetElapsedTime(parts).TotalMilliseconds:N1}{(cleaning ? $", with a memory clean-up of {(GC.GetTotalPauseDuration() - cleaned).TotalMilliseconds:N1}" : "")}{(ThingSync.SlowestMs > 5 ? $", {ThingSync.SlowestMs:N1} of it for {ThingSync.Slowest}" : "")}";
     }
 
     static void SendClock()
