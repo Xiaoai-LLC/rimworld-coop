@@ -1,0 +1,6 @@
+<Project>
+  <!-- Paths of this PC. Override with: dotnet build -p:RimWorldDir=... -->
+  <PropertyGroup>
+    <RimWorldDir Condition="'$(RimWorldDir)' == ''">E:\SteamLibrary\steamapps\common\RimWorld</RimWorldDir>
+  </PropertyGroup>
+</Project>

@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LanguageData>
+  <RimCoop.Menu>Play together</RimCoop.Menu>
+  <RimCoop.Off>Not connected.</RimCoop.Off>
+  <RimCoop.HostWaiting>The room is open and waits for other players.</RimCoop.HostWaiting>
+  <RimCoop.HostBusy>The maps have changed. Time stands still until everybody has loaded again.</RimCoop.HostBusy>
+  <RimCoop.HostPlaying>Playing together. This PC computes the game. Others can join at any time.</RimCoop.HostPlaying>
+  <RimCoop.Joining>Connecting...</RimCoop.Joining>
+  <RimCoop.Playing>Playing together in the host's colony.</RimCoop.Playing>
+  <RimCoop.Port>Port (UDP)</RimCoop.Port>
+  <RimCoop.Address>Address of the host</RimCoop.Address>
+  <RimCoop.HostButton>Open this colony to other players</RimCoop.HostButton>
+  <RimCoop.JoinButton>Join</RimCoop.JoinButton>
+  <RimCoop.LeaveButton>End the session</RimCoop.LeaveButton>
+  <RimCoop.LocalAddresses>Addresses of this PC: {0}</RimCoop.LocalAddresses>
+  <RimCoop.HostHint>To host: load or start a colony, then open this window from the menu in the game.</RimCoop.HostHint>
+  <RimCoop.NetworkHint>On the same network, use the local address of the host. Over the internet, the host has to forward this UDP port, or everybody uses the same virtual LAN.</RimCoop.NetworkHint>
+  <RimCoop.BadAddress>Enter the address as 192.168.1.20 or 192.168.1.20:27100.</RimCoop.BadAddress>
+  <RimCoop.Ended>The session has ended: {0}</RimCoop.Ended>
+  <RimCoop.WhyLost>connection lost</RimCoop.WhyLost>
+  <RimCoop.WhyHostLeft>the host has left</RimCoop.WhyHostLeft>
+  <RimCoop.WhyVersion>the host has a different version of this mod</RimCoop.WhyVersion>
+  <RimCoop.WhyMods>the host has a different game version, or different DLCs or mods</RimCoop.WhyMods>
+  <RimCoop.WhyError>an error in the mod (see the log)</RimCoop.WhyError>
+  <RimCoop.NoPawn>That pawn is no longer here.</RimCoop.NoPawn>
+  <RimCoop.NoDraft>That pawn cannot be drafted.</RimCoop.NoDraft>
+  <RimCoop.NoGoto>That pawn cannot go there.</RimCoop.NoGoto>
+  <RimCoop.NotThere>Not possible there.</RimCoop.NotThere>
+  <RimCoop.Changed>The situation has changed, please try again.</RimCoop.Changed>
+  <RimCoop.NotYet>Players who have joined cannot do this yet.</RimCoop.NotYet>
+  <RimCoop.NoAnswer>The host did not answer, please try again.</RimCoop.NoAnswer>
+  <RimCoop.HostSaves>The host saves the game.</RimCoop.HostSaves>
+  <RimCoop.HostDecides>The player on the host decides this one.</RimCoop.HostDecides>
+  <RimCoop.NotInTutorial>Co-op is not possible in the tutorial.</RimCoop.NotInTutorial>
+  <RimCoop.HostIsBusy>The host is loading a map or saving. Please try again in a moment.</RimCoop.HostIsBusy>
+  <RimCoop.ShipMoves>The ship is taking off or landing. Time stands still until the host has seen it.</RimCoop.ShipMoves>
+  <RimCoop.NoPort>This port cannot be used; another program may have it. Please choose another one.</RimCoop.NoPort>
+  <RimCoop.NoAddress>There is no way to this address. Please check it for mistakes.</RimCoop.NoAddress>
+  <RimCoop.GoodsChanged>Somebody has just traded, and there is less left of something you had chosen. Please check the amounts.</RimCoop.GoodsChanged>
+  <RimCoop.PlayerJoined>{0} has joined.</RimCoop.PlayerJoined>
+  <RimCoop.PlayerLeft>{0} has left.</RimCoop.PlayerLeft>
+  <RimCoop.WhyFull>the room is full</RimCoop.WhyFull>
+  <RimCoop.Players>Players ({0}/{1}), each in the colour of their pointer:</RimCoop.Players>
+  <RimCoop.You> (you)</RimCoop.You>
+  <RimCoop.TheHost> (host)</RimCoop.TheHost>
+  <RimCoop.JumpTo>Click to see what this player is looking at</RimCoop.JumpTo>
+  <RimCoop.Name>Your name</RimCoop.Name>
+  <RimCoop.PlayerNumber>Player {0}</RimCoop.PlayerNumber>
+</LanguageData>

@@ -1,0 +1,171 @@
+# The last word on what is sent to the host. See tools/orders.py.
+#
+# Written shorter by the audit than the game's names are:
+-CaravanShuttleUtility::LaunchShuttle(...)
+-CaravanShuttleUtility::LaunchShuttle(Caravan,PlanetTile,TransportersArrivalAction)
+-Caravan_PathFollower::StartPath(PlanetTile,CaravanArrivalAction,Boolean,Boolean)
+-CompLaunchable::TryLaunch(PlanetTile,TransportersArrivalAction)
+-IRenameable::set_RenamableLabel(String)
+-Pawn_JobTracker::EndCurrentJob(JobCondition,Boolean,Boolean)
+-Pawn_JobTracker::StartJob(13 arguments)
+-SettleInEmptyTileUtility::Settle(Caravan)
+-SettleInExistingMapUtility::Settle(Map)
+-Verb::TryStartCastOn(5 arguments)
+#
+# Have messages of their own (Intents.cs):
+-RimWorld.Pawn_DraftController::set_Drafted(Boolean)
+-RimWorld.FloatMenuOptionProvider_DraftedMove::PawnGotoAction(IntVec3,Pawn,IntVec3)
+#
+# Have commands of their own (Commands.cs):
+-RimWorld.ChoiceLetter_GrowthMoment::MakeChoices(List`1,Trait)
+-RimWorld.CompPlantable+<>c__DisplayClass9_0::<BeginTargeting>b__3()
+-^RimWorld\.Dialog_FormCaravan.*
+-^RimWorld\.Planet\.Dialog_SplitCaravan.*
+-RimWorld.Dialog_EnterPortal::TryAccept()
+-RimWorld.Dialog_LoadTransporters::AssignTransferablesToRandomTransporters()
+-RimWorld.TransporterUtility::MakeLordsAsAppropriate(List`1,List`1,Map)
+-RimWorld.Planet.CaravanFormingUtility::StartFormingCaravan(List`1,List`1,Faction,List`1,IntVec3,IntVec3,PlanetTile,PlanetTile)
+-RimWorld.IdeoDevelopmentUtility::ApplyChangesToIdeo(Ideo,Ideo)
+-RimWorld.QuestPart_Choice::Choose(Choice)
+-Verse.DesignationManager::RemoveDesignation(Designation)
+-RimWorld.PsychicRitualDef::MakeNewLord(PsychicRitualRoleAssignments)
+-RimWorld.GameComponent_PsychicRitualManager::RegisterCooldown(PsychicRitualDef)
+-RimWorld.RitualBehaviorWorker::TryExecuteOn(TargetInfo,Pawn,Precept_Ritual,RitualObligation,RitualRoleAssignments,Boolean)
+-RimWorld.GravshipLandingMarker::BeginLanding(WorldComponent_GravshipController)
+#
+# Only the host's own running game does these, or they only prepare what is shown:
+-RimWorld.QuestPart_Dialog+<>c__DisplayClass15_1::<Notify_QuestSignalReceived>b__1()
+-RimWorld.Planet.TimedForcedExit+<>c__DisplayClass12_0::<ForceReform>b__3()
+-RimWorld.Zone_Fishing::RecheckPausedDueToResourceCount()
+#
+# Both run it here and send it: the interface reads the new value at once.
+Verse.ThingFilter::SetAllow(SpecialThingFilterDef,Boolean)	echo
+Verse.ThingFilter::SetAllow(ThingCategoryDef,Boolean,IEnumerable`1,IEnumerable`1)	echo
+Verse.ThingFilter::SetAllow(ThingDef,Boolean)	echo
+Verse.ThingFilter::SetAllowAll(ThingFilter,Boolean)	echo
+Verse.ThingFilter::SetDisallowAll(IEnumerable`1,IEnumerable`1)	echo
+Verse.ThingFilter::set_AllowedHitPointsPercents(FloatRange)	echo
+Verse.ThingFilter::set_AllowedMentalBreakChance(FloatRange)	echo
+Verse.ThingFilter::set_AllowedQualityLevels(QualityRange)	echo
+RimWorld.StorageSettings::set_Priority(StoragePriority)	echo
+RimWorld.Pawn_FoodRestrictionTracker::SetBabyFoodAllowed(ThingDef,Boolean)	echo
+RimWorld.Pawn_TimetableTracker::SetAssignment(Int32,TimeAssignmentDef)	echo
+RimWorld.Pawn_PsychicEntropyTracker::SetPsyfocusTarget(Single)	echo
+RimWorld.Gene_Resource::SetTargetValuePct(Single)	echo
+RimWorld.CompRefuelable::set_TargetFuelLevel(Single)	echo
+RimWorld.CompTreeConnection::set_DesiredConnectionStrength(Single)	echo
+RimWorld.Pawn_InventoryStockTracker::SetCountForGroup(InventoryStockGroupDef,Int32)	echo
+RimWorld.CompAnimalPenMarker::AddForceDisplayedAnimal(ThingDef)	echo
+RimWorld.CompAnimalPenMarker::RemoveForceDisplayedAnimal(ThingDef)	echo
+#
+# The interface goes on with the answer, so it waits for it:
+Verse.AreaManager::TryMakeNewAllowed(Area_Allowed&)	wait
+RimWorld.OutfitDatabase::TryDelete(ApparelPolicy)	wait
+RimWorld.DrugPolicyDatabase::TryDelete(DrugPolicy)	wait
+RimWorld.FoodRestrictionDatabase::TryDelete(FoodPolicy)	wait
+RimWorld.ReadingPolicyDatabase::TryDelete(ReadingPolicy)	wait
+Verse.ThingOwner::TryDrop(Thing,IntVec3,Map,ThingPlaceMode,Int32,Thing&,Action`2,Predicate`1)	wait
+RimWorld.Building_OutfitStand::TryDrop(Thing,IntVec3,ThingPlaceMode,Int32,Thing&)	wait
+#
+# Copying one policy over another ("duplicate")
+RimWorld.ApparelPolicy::CopyFrom(Policy)
+RimWorld.DrugPolicy::CopyFrom(Policy)
+RimWorld.FoodPolicy::CopyFrom(Policy)
+RimWorld.ReadingPolicy::CopyFrom(Policy)
+#
+# Read lists that only the player who clicked has filled
+RimWorld.StorageGroupUtility+<>c__DisplayClass5_0::<StorageGroupMemberGizmos>b__0()		RimWorld.StorageGroupUtility.tmpMembers
+#
+# Opening the menu stops a ship that is about to leave
+RimWorld.ShipCountdown::CancelCountdown()
+RimWorld.ArchonexusCountdown::CancelCountdown()
+#
+# Letters and the messages below them
+RimWorld.Archive::Pin(IArchivable)
+RimWorld.Archive::Unpin(IArchivable)
+#
+# Values the interface writes that are nobody else's business, or that a command carries:
+~Message.startingTime
+~PlaySettings.showBeauty
+~PlaySettings.showRoomStats
+~PlaySettings.showVacuumOverlay
+~Policy.label
+~TutorialState.introDone
+~Thing.stackCount
+~Gene.passionPreAdd
+~SkillRecord.passion
+~GameEnder.gameEnding
+~GameEnder.newWanderersCreatedTick
+~MapPortal.leftToLoad
+~Genepack.targetContainer
+~CompGenepackContainer.autoLoad
+~WorldComponent_GravshipController.landingMarker
+~Building_GravEngine.nameHidden
+~Pawn_StoryTracker.bodyType
+~Pawn_StoryTracker.hairDef
+~Pawn_StoryTracker.headType
+~Pawn_StoryTracker.skinColorOverride
+~Pawn_StyleTracker.beardDef
+~IncidentParms.*
+~Job.*
+~ChoiceLetter_GrowthMoment.*
+~Pawn_AgeTracker.*
+~RitualBehaviorWorker_GravshipLaunch.*
+~RimWorld.ColonistBar::CheckRecacheEntries()	Pawn_PlayerSettings.displayOrder
+#
+# The tools behind these are caught themselves:
+-Verse.Verb::TryStartCastOn(LocalTargetInfo,Boolean,Boolean,Boolean,Boolean)
+-Verse.Designator+<>c__DisplayClass42_0::<CreateReverseDesignationGizmo>b__0()
+-RimWorld.Planet.WITab_Caravan_Gear::MoveDraggedItemToInventory()
+#
+# Rules of the colony among the buttons for what is shown:
+=RimWorld.PlaySettings::DoMapControls(WidgetRow)	PlaySettings.autoHomeArea
+=RimWorld.PlaySettings::DoMapControls(WidgetRow)	PlaySettings.autoRebuild
+#
+# Found by looking for every control that changes a field by reference:
+=RimWorld.StorytellerUI::DrawCustomLeft(Listing_Standard,Difficulty)	Difficulty.adultAgingRate
+=RimWorld.StorytellerUI::DrawCustomLeft(Listing_Standard,Difficulty)	Difficulty.allowBigThreats
+=RimWorld.StorytellerUI::DrawCustomLeft(Listing_Standard,Difficulty)	Difficulty.allowExtremeWeatherIncidents
+=RimWorld.StorytellerUI::DrawCustomLeft(Listing_Standard,Difficulty)	Difficulty.allowIntroThreats
+=RimWorld.StorytellerUI::DrawCustomLeft(Listing_Standard,Difficulty)	Difficulty.allowViolentQuests
+=RimWorld.StorytellerUI::DrawCustomLeft(Listing_Standard,Difficulty)	Difficulty.anomalyThreatsActiveFraction
+=RimWorld.StorytellerUI::DrawCustomLeft(Listing_Standard,Difficulty)	Difficulty.anomalyThreatsInactiveFraction
+=RimWorld.StorytellerUI::DrawCustomLeft(Listing_Standard,Difficulty)	Difficulty.babiesAreHealthy
+=RimWorld.StorytellerUI::DrawCustomLeft(Listing_Standard,Difficulty)	Difficulty.butcherYieldFactor
+=RimWorld.StorytellerUI::DrawCustomLeft(Listing_Standard,Difficulty)	Difficulty.childAgingRate
+=RimWorld.StorytellerUI::DrawCustomLeft(Listing_Standard,Difficulty)	Difficulty.childRaidersAllowed
+=RimWorld.StorytellerUI::DrawCustomLeft(Listing_Standard,Difficulty)	Difficulty.childShamblersAllowed
+=RimWorld.StorytellerUI::DrawCustomLeft(Listing_Standard,Difficulty)	Difficulty.cropYieldFactor
+=RimWorld.StorytellerUI::DrawCustomLeft(Listing_Standard,Difficulty)	Difficulty.enemyDeathOnDownedChanceFactor
+=RimWorld.StorytellerUI::DrawCustomLeft(Listing_Standard,Difficulty)	Difficulty.fishingYieldFactor
+=RimWorld.StorytellerUI::DrawCustomLeft(Listing_Standard,Difficulty)	Difficulty.lowPopConversionBoost
+=RimWorld.StorytellerUI::DrawCustomLeft(Listing_Standard,Difficulty)	Difficulty.maintenanceCostFactor
+=RimWorld.StorytellerUI::DrawCustomLeft(Listing_Standard,Difficulty)	Difficulty.mineYieldFactor
+=RimWorld.StorytellerUI::DrawCustomLeft(Listing_Standard,Difficulty)	Difficulty.noBabiesOrChildren
+=RimWorld.StorytellerUI::DrawCustomLeft(Listing_Standard,Difficulty)	Difficulty.nomadicMineableResourcesFactor
+=RimWorld.StorytellerUI::DrawCustomLeft(Listing_Standard,Difficulty)	Difficulty.predatorsHuntHumanlikes
+=RimWorld.StorytellerUI::DrawCustomLeft(Listing_Standard,Difficulty)	Difficulty.questRewardValueFactor
+=RimWorld.StorytellerUI::DrawCustomLeft(Listing_Standard,Difficulty)	Difficulty.raidLootPointsFactor
+=RimWorld.StorytellerUI::DrawCustomLeft(Listing_Standard,Difficulty)	Difficulty.researchSpeedFactor
+=RimWorld.StorytellerUI::DrawCustomLeft(Listing_Standard,Difficulty)	Difficulty.scariaRotChance
+=RimWorld.StorytellerUI::DrawCustomLeft(Listing_Standard,Difficulty)	Difficulty.studyEfficiencyFactor
+=RimWorld.StorytellerUI::DrawCustomLeft(Listing_Standard,Difficulty)	Difficulty.threatScale
+=RimWorld.StorytellerUI::DrawCustomLeft(Listing_Standard,Difficulty)	Difficulty.tradePriceFactorLoss
+=RimWorld.StorytellerUI::DrawCustomLeft(Listing_Standard,Difficulty)	Difficulty.wastepackInfestationChanceFactor
+=RimWorld.StorytellerUI::DrawCustomLeft(Listing_Standard,Difficulty)	Difficulty.overrideAnomalyThreatsFraction
+=RimWorld.Page_SelectStorytellerInGame::DoWindowContents(Rect)	Storyteller.def
+=RimWorld.Page_SelectStorytellerInGame::DoWindowContents(Rect)	Storyteller.difficultyDef
+=RimWorld.Dialog_ManageDrugPolicies::DoEntryRow(Rect,DrugPolicyEntry,Int32)	DrugPolicyEntry.takeToInventory
+#
+# Found by the review:
+RimWorld.PawnRelationUtility::Notify_PawnsSeenByPlayer_Letter_Send(IEnumerable`1,String,LetterDef,Boolean,Boolean)
+RimWorld.ChoiceLetter_GameEnded+<>c::<get_Choices>b__3_1()
+RimWorld.StorageGroupUtility+<>c__DisplayClass5_0::<StorageGroupMemberGizmos>b__2()		RimWorld.StorageGroupUtility.tmpMembers
+#
+# Found by the cases written for the orders that are hard to reach. Setting something to nothing looks different in the compiled game:
+=RimWorld.Dialog_BillConfig::<DoWindowContents>b__22_11()	Bill.graphicIndexOverride
+=RimWorld.Dialog_BillConfig+<>c__DisplayClass22_1::<DoWindowContents>b__10()	Bill.graphicIndexOverride
+=RimWorld.Dialog_BillConfig+<>c__DisplayClass22_2::<DoWindowContents>b__12()	Bill.graphicIndexOverride
+=RimWorld.Dialog_AnomalySettings::DoWindowContents(Rect)	Difficulty.overrideAnomalyThreatsFraction
+# Runs on the guest, so that the job in it is caught and the question before it is asked there:
+-RimWorld.Building_VoidMonolith::OrderForceTarget(LocalTargetInfo)

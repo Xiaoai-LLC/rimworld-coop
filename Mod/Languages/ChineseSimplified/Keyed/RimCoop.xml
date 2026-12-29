@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LanguageData>
+  <RimCoop.Menu>多人联机</RimCoop.Menu>
+  <RimCoop.Off>未联机。</RimCoop.Off>
+  <RimCoop.HostWaiting>房间已开，正在等其他玩家加入。</RimCoop.HostWaiting>
+  <RimCoop.HostBusy>地图有变化，正在等所有玩家重新载入，时间暂时停住。</RimCoop.HostBusy>
+  <RimCoop.HostPlaying>联机中，由这台电脑负责计算。其他人随时可以加入。</RimCoop.HostPlaying>
+  <RimCoop.Joining>正在连接……</RimCoop.Joining>
+  <RimCoop.Playing>联机中，你在主机的殖民地里。</RimCoop.Playing>
+  <RimCoop.Port>端口（UDP）</RimCoop.Port>
+  <RimCoop.Address>主机地址</RimCoop.Address>
+  <RimCoop.HostButton>让其他玩家加入这个殖民地</RimCoop.HostButton>
+  <RimCoop.JoinButton>加入</RimCoop.JoinButton>
+  <RimCoop.LeaveButton>结束联机</RimCoop.LeaveButton>
+  <RimCoop.LocalAddresses>本机地址：{0}</RimCoop.LocalAddresses>
+  <RimCoop.HostHint>想当主机：先载入或新开一个殖民地，再从游戏内的菜单打开这个窗口。</RimCoop.HostHint>
+  <RimCoop.NetworkHint>同一局域网直接填主机的本机地址。跨网络时，主机需要在路由器上转发这个 UDP 端口，或所有人使用同一个虚拟局域网。</RimCoop.NetworkHint>
+  <RimCoop.BadAddress>地址请写成 192.168.1.20 或 192.168.1.20:27100。</RimCoop.BadAddress>
+  <RimCoop.Ended>联机已结束：{0}</RimCoop.Ended>
+  <RimCoop.WhyLost>连接断开</RimCoop.WhyLost>
+  <RimCoop.WhyHostLeft>主机已离开</RimCoop.WhyHostLeft>
+  <RimCoop.WhyVersion>你和主机的联机模组版本不同</RimCoop.WhyVersion>
+  <RimCoop.WhyMods>你和主机的游戏版本、DLC 或模组不同</RimCoop.WhyMods>
+  <RimCoop.WhyError>模组出错（详见日志）</RimCoop.WhyError>
+  <RimCoop.NoPawn>那个小人已经不在这里了。</RimCoop.NoPawn>
+  <RimCoop.NoDraft>那个小人不能被征召。</RimCoop.NoDraft>
+  <RimCoop.NoGoto>那个小人去不了那里。</RimCoop.NoGoto>
+  <RimCoop.NotThere>那里不行。</RimCoop.NotThere>
+  <RimCoop.Changed>情况已经变了，请再试一次。</RimCoop.Changed>
+  <RimCoop.NotYet>加入的玩家目前还不能做这件事。</RimCoop.NotYet>
+  <RimCoop.NoAnswer>主机没有回应，请再试一次。</RimCoop.NoAnswer>
+  <RimCoop.HostSaves>存档由主机保存。</RimCoop.HostSaves>
+  <RimCoop.HostDecides>这一步要由主机上的玩家来决定。</RimCoop.HostDecides>
+  <RimCoop.NotInTutorial>教程里不能联机。</RimCoop.NotInTutorial>
+  <RimCoop.HostIsBusy>主机正忙（在载入地图或保存），请稍后再试。</RimCoop.HostIsBusy>
+  <RimCoop.ShipMoves>飞船正在起飞或降落，主机上播放完动画之前时间会停住。</RimCoop.ShipMoves>
+  <RimCoop.NoPort>这个端口用不了，可能正被别的程序占用。请换一个端口。</RimCoop.NoPort>
+  <RimCoop.NoAddress>这个地址连不上，请检查有没有写错。</RimCoop.NoAddress>
+  <RimCoop.GoodsChanged>有玩家刚刚完成了一笔交易，你选的一部分商品已经没有那么多了，请看过数量再成交。</RimCoop.GoodsChanged>
+  <RimCoop.PlayerJoined>{0} 已加入。</RimCoop.PlayerJoined>
+  <RimCoop.PlayerLeft>{0} 已离开。</RimCoop.PlayerLeft>
+  <RimCoop.WhyFull>房间已满</RimCoop.WhyFull>
+  <RimCoop.Players>玩家（{0}/{1}），颜色就是各自鼠标的颜色：</RimCoop.Players>
+  <RimCoop.You>（你）</RimCoop.You>
+  <RimCoop.TheHost>（主机）</RimCoop.TheHost>
+  <RimCoop.JumpTo>点击跳到这位玩家正在看的地方</RimCoop.JumpTo>
+  <RimCoop.Name>你的名字</RimCoop.Name>
+  <RimCoop.PlayerNumber>玩家 {0}</RimCoop.PlayerNumber>
+</LanguageData>

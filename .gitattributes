@@ -1,0 +1,4 @@
+# The shell scripts do not run with Windows line ends.
+* text=auto
+*.sh text eol=lf
+*.png binary
