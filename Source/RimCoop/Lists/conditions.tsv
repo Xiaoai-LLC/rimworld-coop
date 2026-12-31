@@ -1,0 +1,216 @@
+# What has to be so in the host's game before an order of another mod is carried out, for those that two players can give at the same moment or that come too late.
+# See Conditions.cs for how a condition is written. assembly, method, kind, condition:
+# need (refuse and say so), ignore (nothing left to do): only what was so in the guest's game too when it gave the order is asked for
+# must, skip: the same, but the host always asks. Only where the condition is what the mod itself asks before it offers the step, so that every first click fulfils it
+# same (the value is what the guest saw; with a fifth column: what to do instead of refusing, and then the same from two players counts twice, unless there is a = in front), each (never taken for the same order of another player)
+# together (the second of two orders of one click: only if the first was carried out), after (the same, but some time later)
+# Fortified Features Framework
+Fortified	Fortified.AerocraftSortie::Launch(IAerocraftLaunchMount,Thing,PlanetTile,String&)	must	arg0.HeldContainer != null && arg0.HeldContainer.Contains(arg1) || arg0.HeldContainer == null && arg1.Spawned && (as(arg0, "Fortified.Building_AerocraftRunwayHead") == null || as(arg0, "Fortified.Building_AerocraftRunwayHead").ParkedAircraft == arg1)
+Fortified	Fortified.CompDeployableGun+<>c__DisplayClass2_0::<GetGizmoForPawn>b__0(LocalTargetInfo)	must	this.parent.ParentHolder == pawn.equipment || this.parent.ParentHolder == pawn.inventory
+Fortified	Fortified.CompDeployableGun::SyncedSetUp(ThingWithComps,IntVec3,Pawn)	must	arg0.ParentHolder == arg2.equipment || arg0.ParentHolder == arg2.inventory
+Fortified	Fortified.RoyalTitlePermitWorker_CallAirSupport::OrderForceTarget(LocalTargetInfo)	after	Fortified.RoyalTitlePermitWorker_CallAirSupport::AfterCallActions(Pawn,Map,Faction,Boolean)
+Fortified	Fortified.RoyalTitlePermitWorker_CallShuttle_Custom::OrderForceTarget(LocalTargetInfo)	must	{Fortified.RoyalTitlePermitWorker_CallShuttle_Custom}.ShuttleCanLandHere(arg0, self.map).Accepted
+Fortified	Fortified.CompAccessKeyActivatable+<>c__DisplayClass43_0::<CompFloatMenuOptions>b__0()	must	!this.HideGizmo
+Fortified	Fortified.CompAccessKeyActivatable::OrderForceTarget(LocalTargetInfo)	must	!self.HideGizmo
+Fortified	Fortified.PileLinkUtility::OrderLink(CompStructuralPile,CompStructuralPile)	must	{Fortified.PileLinkUtility}.CanOrderLink(arg0, arg1.parent)
+# Ancot Library
+AncotLibrary	AncotLibrary.Dialog_DeliveryInfo::DoDelivery(Caravan,DeliveryRequest)	same	arg1.outSignal
+AncotLibrary	AncotLibrary.Dialog_DeliveryInfo::DoDelivery(Caravan,DeliveryRequest)	must	self.CanDeliver(arg1)
+AncotLibrary	AncotLibrary.Dialog_DeliveryInfo::DoDelivery(Caravan,DeliveryRequest)	need	{RimCoop.Conditions+Words}.Carries(arg0, self.transferCounts)
+AncotLibrary	AncotLibrary.WorldObjectComp_Delivery::Notify_DeliveryComplete(Int32)	together	AncotLibrary.Dialog_DeliveryInfo::DoDelivery(Caravan,DeliveryRequest)
+AncotLibrary	AncotLibrary.Building_Aerocraft::<GetGizmos>b__55_0(IntVec3,Rot4)	must	self.Spawned && (self.FlightState == {AncotLibrary.AerocraftState}.Flying || self.FlightState == {AncotLibrary.AerocraftState}.TakingOff)
+AncotLibrary	AncotLibrary.Building_Aerocraft::<GetGizmos>b__55_1(IntVec3)	must	self.Spawned && (self.FlightState == {AncotLibrary.AerocraftState}.Flying || self.FlightState == {AncotLibrary.AerocraftState}.TakingOff)
+AncotLibrary	AncotLibrary.WorldObjectComp_RoyalTitleUpdate+<>c__DisplayClass2_1::<GetCaravanGizmos>b__1()	same	pawn.royalty.GetCurrentTitle(this.parent.Faction)
+# Ariandel Library
+AriandelLibrary	AriandelLibrary.RoyalTitlePermitWorker_DropResources_Custom::OrderForceTarget(LocalTargetInfo)	must	self.free || self.caller.royalty.GetFavor(self._faction) >= self.def.royalAid.favorCost || {AriandelLibrary.AriandelLibrary_Utility_RoyalAid}.PlayerHomeMapWithEnoughLaunchableSilver(self.Ext.silverCost) != null
+AriandelLibrary	AriandelLibrary.PsionicJumpSession::BeginReturn(Boolean)	skip	self.IsSelecting
+AriandelLibrary	AriandelLibrary.SpecialPawnManager::TrySummonPawnByStaticID(String,IntVec3,Map)	must	self.IsPawnInVoidByStaticID(arg0) && self.GetCooldownRemainingByStaticID(arg0) <= 0
+AriandelLibrary	AriandelLibrary.Spell.SpellComp_CommandWeather::Select(SpellSourceRef,WeatherSelectOption)	must	arg0.OwnCooldownRemaining <= 0 || arg0.def.cooldownPerCharge && arg0.def.charges > 0
+# Milira and what belongs to it
+PLAMilira	PLAMilira.PLAMilira_Church_Faction_Handler::AdjustTECPoints(Int32,Boolean)	must	arg0 >= 0 || self.TECPoint + arg0 >= 0 && !{PLAMilira.PLAMilira_GameComponent}.Instance.IsUnlocking
+PLAMilira	PLAMilira.PLAMilira_GameComponent::UnlockingTec(Int32,PLAMiliraFactionTecDef)	together	PLAMilira.PLAMilira_Church_Faction_Handler::AdjustTECPoints(Int32,Boolean)
+PLAMilira	PLAMilira.Dialog_PLAMilira_TECUP_Window::UnlockTech(String,Boolean)	must	!{PLAMilira.PLAMilira_Tech_Handler}.Instance.IsTechUnlocked(arg0) && {RimCoop.Conditions+Words}.CanPayMilira(arg0)
+PLAMilira	PLAMilira.PLAMilira_Faction_Handler::AdjustReinforcements(Int32,Boolean)	together	PLAMilira.Dialog_PLAMilira_TECUP_Window::UnlockTech(String,Boolean)
+PLAMilira	PLAMilira.Dialog_Supply_ArrowWindow+<>c__DisplayClass19_0::<CallTecPointSilverHelp>b__0(LocalTargetInfo)	must	{PLAMilira.PLAMilira_Church_Faction_Handler}.Instance.TECPoint >= combo.TecPointCost
+PLAMilira	PLAMilira.CompAntiHarrierLauncher::<CompGetGizmosExtra>b__12_0()	must	self.cooldownRemaining <= 0
+PLAMilira	PLAMilira.CompPLAMilira_TurretGun_Building+<>c__DisplayClass100_0::<StartTargetingWithThing>b__0(LocalTargetInfo)	must	this.ticksToReset <= 0 && this.parent.Spawned
+PLAMilira	PLAMilira.CompNaglfarSupportWorld+<>c__DisplayClass6_0::<GetGizmos>b__2()	must	this.supportCooldownticks <= 0
+PLAMilira	PLAMilira.Command_AddHediffs::ProcessInput(Event)	must	self.parentComp.cooldownTicks <= 0 && self.parentComp.parent.Spawned
+PLAMilira	PLAMilira.Dialog_Secret_ArrowWindow::OnComboSuccess()	must	self.thing != null && !self.thing.Destroyed
+MiliraImperium	MiliraImperium.MiliraImperium_FactionDialogMaker_FactionDialogFor_Patch+<>c__DisplayClass3_0::<AddTraderOption>b__0()	must	!{MiliraImperium.MiliraImperium_GameComponent}.Instance.Campaign.IsTradeCoolingDown
+MilianModification	MilianModification.MermeisterDialogUtility+<>c__DisplayClass7_0::<ContactMermeisterLeftChurch>b__1()	must	!game("MilianModification.MiliraGameComponent_MilianComponentRecipe").MermeisterLeftChurch
+MilianModification	RimWorld.QuestUtility::GenerateQuestAndMakeAvailable(QuestScriptDef,Slate)	must	arg0 != {MilianModification.MilianDefOf}.Milira_Mermeister_FriendlyResearchAssistance || ticks > game("MilianModification.MiliraGameComponent_MilianComponentRecipe").MermeisterLastFriendlyResearchAssistanceTime + 1500000 && !game("MilianModification.MiliraGameComponent_MilianComponentRecipe").MermeisterLeftChurch
+MilianModification	MilianModification.MermeisterDialogUtility+<>c::<MermeisterDiaOption>b__5_3()	skip	{MilianModification.MermeisterDialogUtility}.dialogAvailable
+Milira	Milira.Milira_FactionDialogMaker_FactionDialogFor_Patch+<>c__DisplayClass1_0::<TitleDiaOption>b__0()	must	nextTitle == {RimWorld.RoyalTitleDefExt}.GetNextTitle(negotiator.royalty.GetCurrentTitle(faction), faction)
+# Oberonia Aurea
+OberoniaAureaYH	OberoniaAurea.FactionDialogFor_Patch+<>c__DisplayClass2_0::<CallForLargeScaleTrader>g__CallTrader|0()	must	{OberoniaAurea.ModUtility}.IsOAFactionAlly() && {OberoniaAurea.OAInteractHandler}.Instance.AllianceDuration() >= 75 && !{OberoniaAurea.ModUtility}.CooldownManager.IsInCooldown("LargeScaleTrader") && {OberoniaAurea_Frame.Utility.OAFrame_MapUtility}.AmountSendableSilver(dialogCache.Map) >= 2000
+OberoniaAureaYH	OberoniaAurea.FactionDialogFor_Patch+<>c__DisplayClass3_1::<SponsorOberoniaAurea>b__1()	must	!{OberoniaAurea.ModUtility}.CooldownManager.IsInCooldown("SponsorOA") && {OberoniaAurea_Frame.Utility.OAFrame_MapUtility}.AmountSendableSilver(dialogCache.Map) >= needSilver
+OberoniaAureaYH	OberoniaAurea.FactionDialogFor_Patch+<>c__DisplayClass7_1::<BuyTechPrintNode>b__6()	must	{OberoniaAurea.ModUtility}.IsOAFactionAlly() && {OberoniaAurea.OAInteractHandler}.Instance.AllianceDuration() >= 45 && {OberoniaAurea.OAInteractHandler}.Instance.AllianceDuration() >= dbtpDef.allianceDuration && !{OberoniaAurea.ModUtility}.CooldownManager.IsInCooldown("BuyTechPrint") && {OberoniaAurea_Frame.Utility.OAFrame_MapUtility}.AmountSendableSilver(dialogCache.Map) >= dbtpDef.price && (dbtpDef.royalTitleDef == null || dbtpDef.royalTitleDef.seniority <= {RimWorld.RoyalTitleUtility}.GetCurrentTitleSeniorityIn(dialogCache.Negotiator, dialogCache.Faction))
+OberoniaAureaYH	OberoniaAurea.RequestMilitaryAidOption_Patch+<>c__DisplayClass2_0::<RequestOberoniaAureaNode>b__0()	must	faction.PlayerRelationKind == {RimWorld.FactionRelationKind}.Ally && faction.PlayerGoodwill >= 50 && {OberoniaAurea.OAInteractHandler}.Instance.AssistPoints >= 35
+OberoniaAureaYH	OberoniaAurea.RequestMilitaryAidOption_Patch+<>c__DisplayClass2_0::<RequestOberoniaAureaNode>b__1()	must	faction.PlayerRelationKind == {RimWorld.FactionRelationKind}.Ally && faction.PlayerGoodwill >= 50 && {OberoniaAurea.OAInteractHandler}.Instance.AssistPoints >= 80 && {OberoniaAurea.OAInteractHandler}.Instance.AllianceDuration() >= 60
+OberoniaAureaYH	OberoniaAurea.RequestMilitaryAidOption_Patch+<>c__DisplayClass2_0::<RequestOberoniaAureaNode>b__2()	must	faction.PlayerRelationKind == {RimWorld.FactionRelationKind}.Ally && faction.PlayerGoodwill >= 50 && {OberoniaAurea.OAInteractHandler}.Instance.AssistPoints >= 35
+OberoniaAureaYH	OberoniaAurea.RequestMilitaryAidOption_Patch+<>c__DisplayClass2_0::<RequestOberoniaAureaNode>b__3()	must	faction.PlayerRelationKind == {RimWorld.FactionRelationKind}.Ally && faction.PlayerGoodwill >= 50 && {OberoniaAurea.OAInteractHandler}.Instance.AssistPoints >= 35
+OberoniaAureaYH	OberoniaAurea.RequestMilitaryAidOption_Patch+<>c__DisplayClass2_0::<RequestOberoniaAureaNode>b__4()	must	faction.PlayerRelationKind == {RimWorld.FactionRelationKind}.Ally && faction.PlayerGoodwill >= 50 && {OberoniaAurea.OAInteractHandler}.Instance.AssistPoints >= 80 && {OberoniaAurea.OAInteractHandler}.Instance.AllianceDuration() >= 60
+OberoniaAureaYH	OberoniaAurea.RequestMilitaryAidOption_Patch+<>c__DisplayClass2_0::<RequestOberoniaAureaNode>b__5()	must	faction.PlayerRelationKind == {RimWorld.FactionRelationKind}.Ally && faction.PlayerGoodwill >= 50 && {OberoniaAurea.OAInteractHandler}.Instance.AssistPoints >= 35
+OberoniaAureaYH	OberoniaAurea.RequestMilitaryAidOption_Patch+<>c__DisplayClass2_0::<RequestOberoniaAureaNode>b__6()	must	faction.PlayerRelationKind == {RimWorld.FactionRelationKind}.Ally && faction.PlayerGoodwill >= 50 && {OberoniaAurea.OAInteractHandler}.Instance.AssistPoints >= 45 && {OberoniaAurea.OAInteractHandler}.Instance.AllianceDuration() >= 60
+OberoniaAureaYH	OberoniaAurea.RequestMilitaryAidOption_Patch+<>c__DisplayClass2_0::<RequestOberoniaAureaNode>b__7()	must	faction.PlayerRelationKind == {RimWorld.FactionRelationKind}.Ally && faction.PlayerGoodwill >= 50 && {OberoniaAurea.OAInteractHandler}.Instance.AssistPoints >= 100 && {OberoniaAurea.OAInteractHandler}.Instance.AllianceDuration() >= 120
+OberoniaAureaYH	OberoniaAurea.RequestMilitaryAidOption_Patch+<>c__DisplayClass2_0::<RequestOberoniaAureaNode>b__8()	must	faction.PlayerRelationKind == {RimWorld.FactionRelationKind}.Ally && faction.PlayerGoodwill >= 50 && {OberoniaAurea.OAInteractHandler}.Instance.AssistPoints >= 200 && {OberoniaAurea.OAInteractHandler}.Instance.AllianceDuration() >= 360
+OberoniaAureaYH	OberoniaAurea.RequestMilitaryAidOption_Patch+<>c__DisplayClass4_0::<GravityDistortionBombConfimNode>b__0()	must	faction.PlayerRelationKind == {RimWorld.FactionRelationKind}.Ally && faction.PlayerGoodwill >= 50 && {OberoniaAurea.OAInteractHandler}.Instance.AssistPoints >= 55
+OberoniaAureaYH	OberoniaAurea.ScienceDepartmentDialogUtility+<>c__DisplayClass9_0::<AcquireDataBeacon>b__0()	must	{OberoniaAurea.ModUtility}.IsOAFactionAlly() && !{OberoniaAurea.ModUtility}.CooldownManager.IsInCooldown("AcquireDataBeacon")
+OberoniaAureaYH	OberoniaAurea.ScienceDepartmentDialogUtility+<>c__DisplayClass10_0::<DonateGravcore>b__0()	must	{OberoniaAurea.ModUtility}.IsOAFactionAlly() && !{OberoniaAurea.ModUtility}.CooldownManager.IsInCooldown("DonateGravcore") && dialogCache.Map.listerThings.ThingsOfDef({RimWorld.ThingDefOf}.Gravcore).Count >= 1
+OberoniaAureaYH	OberoniaAurea.ScienceDepartmentDialogUtility+<>c__DisplayClass12_1::<DonateGravlitePanelNode>b__2()	must	{OberoniaAurea.ModUtility}.IsOAFactionAlly() && !{OberoniaAurea.ModUtility}.CooldownManager.IsInCooldown("DonateGravlitePanel") && {OberoniaAurea_Frame.Utility.OAFrame_MapUtility}.AmountSendableThing(dialogCache.Map, {RimWorld.ThingDefOf}.GravlitePanel) >= count
+OberoniaAureaYH	OberoniaAurea.ScienceDepartmentDialogUtility+<>c__DisplayClass13_0::<QuestDonateGravlitePanel>b__0()	must	{OberoniaAurea.ModUtility}.IsOAFactionAlly() && !{OberoniaAurea.ModUtility}.CooldownManager.IsInCooldown("QuestGravlitePanel")
+OberoniaAureaYH	OberoniaAurea.ScienceDepartmentDialogUtility+<>c__DisplayClass15_1::<CovertGTAPToAP>b__2()	must	{OberoniaAurea.ModUtility}.IsOAFactionAlly() && {OberoniaAurea.ScienceDepartmentInteractHandler}.Instance.GravTechAssistPoints >= gtap
+OberoniaAureaYH	OberoniaAurea.ScienceDepartmentDialogUtility+<>c__DisplayClass16_1::<CovertGTAPToSliver>b__2()	must	{OberoniaAurea.ModUtility}.IsOAFactionAlly() && {OberoniaAurea.ScienceDepartmentInteractHandler}.Instance.GravTechAssistPoints >= gtap
+OberoniaAureaYH	OberoniaAurea.ScienceDepartmentDialogUtility+<>c__DisplayClass17_1::<ExchangeForTechPrint>b__3()	must	{OberoniaAurea.ModUtility}.IsOAFactionAlly() && {OberoniaAurea.ScienceDepartmentInteractHandler}.Instance.GravTechAssistPoints >= gtapNeeded
+OberoniaAureaYH	OberoniaAurea.ScienceDepartmentDialogUtility+<>c__DisplayClass18_1::<ExchangeForSpecialEquipmentNode>b__2()	must	{OberoniaAurea.ModUtility}.IsOAFactionAlly() && !{OberoniaAurea.ModUtility}.CooldownManager.IsInCooldown("ExchangeGravEquipment") && {OberoniaAurea.ScienceDepartmentInteractHandler}.Instance.GravTechAssistPoints >= gtap
+OberoniaAureaYH	OberoniaAurea.ScienceDepartmentDialogUtility+<>c__DisplayClass19_0::<ExchangeForSDAssistance>b__0()	must	{OberoniaAurea.ModUtility}.IsOAFactionAlly() && {OberoniaAurea.ScienceDepartmentInteractHandler}.Instance.GravTechAssistPoints >= 100
+OberoniaAureaYH	OberoniaAurea.UnlockedFileUtility::DocumentResult(DocumentType,Pawn,Boolean)	after	Verse.LetterStack::RemoveLetter(Letter)
+OberoniaAureaYH	OberoniaAurea.SettlementDipComp+<>c__DisplayClass15_1::<GizmoFloat_DipAction>b__0()	must	!this.IsWorking && this.CanVisitNow().Accepted && this.CanVisitNowByType(visitType).Accepted
+OberoniaAureaYH	OberoniaAurea.DiplomaticSummitHandler+<>c__DisplayClass17_0::<ConfirmSummit>b__0()	must	!this.IsWorking && caravan.Spawned && this.settlementDipComp.CanVisitNow().Accepted && this.settlementDipComp.CanVisitNowByType({OberoniaAurea.SettlementDipVisitType}.DiplomaticSummit).Accepted
+OberoniaAureaYH	OberoniaAurea.DiplomaticSummitHandler+<>c__DisplayClass16_0::<InitSummit>b__0()	must	!this.IsWorking && caravan.Spawned && this.settlementDipComp.CanVisitNow().Accepted && this.settlementDipComp.CanVisitNowByType({OberoniaAurea.SettlementDipVisitType}.DiplomaticSummit).Accepted
+OberoniaAureaYH	OberoniaAurea.DiplomaticSummitHandler::CancelWork()	skip	!self.IsWorking
+OberoniaAureaYH	OberoniaAurea.ScienceShipLaunchSite+<>c__DisplayClass27_0::<PryDialog>b__1()	must	!this.blockInteraction && this.nextCanInteractTick <= ticks && this.associatedFixedCaravan != null
+OberoniaAureaYH	OberoniaAurea.ResearchSummit_EccentricScholar+<>c__DisplayClass4_0::<StartWork>b__0()	must	!this.IsWorking && caravan.Spawned
+# Rimatomics
+Rimatomics	Rimatomics.Building_LaunchPad+<>c__DisplayClass26_1::<ChoseWorldTarget>g__Action|1(LocalTargetInfo)	must	this.launchPhase == {Rimatomics.LaunchPhase}.idle && this.CanShoot
+Rimatomics	Rimatomics.Building_LaunchPad::TryLaunch(Int32,LocalTargetInfo,Int32,Int32)	must	self.launchPhase == {Rimatomics.LaunchPhase}.idle && self.CanShoot
+Rimatomics	Rimatomics.reactorCore::DesignateSlot(Int32,RodDesignate)	skip	arg1 == {Rimatomics.RodDesignate}.None || (arg1 == {Rimatomics.RodDesignate}.Remove) == (self.FuelAt(arg0) != null)
+Rimatomics	Rimatomics.Building_RimatomicsResearchBench::SetProject(RimatomicResearchDef)	must	arg0 == null || !arg0.IsFinished && {Rimatomics.DubUtils}.GetResearch().IsPurchased(arg0)
+Rimatomics	Rimatomics.Building_RimatomicsResearchBench::SetProject(RimatomicResearchDef)	same	self.currentProj == null	StartProject
+Rimatomics	Rimatomics.Building_RimatomicsResearchBench::SetProject(RimatomicResearchDef)	same	self.currentProj	StartProject
+Rimatomics	Rimatomics.CompUpgradable+<>c__DisplayClass15_0::<CompGetGizmosExtra>b__1()	must	this.Upgrades[upgrade.project.part] == {Rimatomics.UpgradeState}.Install
+Rimatomics	Rimatomics.CompUpgradable+<>c__DisplayClass15_0::<CompGetGizmosExtra>b__2()	must	this.Upgrades[upgrade.project.part] == {Rimatomics.UpgradeState}.None
+Rimatomics	Rimatomics.ReactorControl::EndJob(Pawn)	skip	arg0.CurJobDef == {Rimatomics.DubDef}.UseReactorConsole
+# Vanilla Expanded
+VEF	VEF.Planet.Dialog_Hire::OnAcceptKeyPressed()	must	{VEF.Planet.HiringContractTracker}.Instance.pawns.Count == 0 && {RimCoop.Conditions+Words}.HireSilver(self.targetMap) >= {UnityEngine.Mathf}.RoundToInt(self.CostFinal)
+VEF	VEF.Storyteller.Window_Contracts+<>c__DisplayClass30_3::<DoRewards>b__6()	must	!{Verse.Find}.QuestManager.QuestsListForReading.Contains(choice.quest)
+VEF	VEF.Storyteller.Window_Contracts::<DoQuestsList>b__21_0()	must	!{Verse.Find}.QuestManager.QuestsListForReading.Contains(self.selected.Quest)
+VEF	VEF.Storyteller.QuestGiverManager::ActivateQuest(Pawn,QuestInfo)	same	arg1.Quest
+VEF	VEF.Storyteller.QuestGiverManager::ActivateQuest(Pawn,QuestInfo)	must	!{Verse.Find}.QuestManager.QuestsListForReading.Contains(arg1.Quest)
+VEF	VEF.Factions.NewFactionSpawningUtility::SpawnWithSettlements(FactionDef,Int32,Int32,Int32&)	must	{RimCoop.Conditions+Words}.FactionIsMissing(arg0) || {VEF.Factions.FactionDefExtension}.Get(arg0).forcedFactionData.UnderRequiredGameplayFactionCount(arg0, {RimCoop.Conditions+Words}.LivingFactions(arg0))
+VEF	VEF.Factions.NewFactionSpawningUtility::SpawnWithoutSettlements(FactionDef)	must	{RimCoop.Conditions+Words}.FactionIsMissing(arg0) || {VEF.Factions.FactionDefExtension}.Get(arg0).forcedFactionData.UnderRequiredGameplayFactionCount(arg0, {RimCoop.Conditions+Words}.LivingFactions(arg0))
+VanillaFurnitureExpandedFactory	VanillaFurnitureExpandedFactory.Building_UndergroundConveyorBase+<>c__DisplayClass16_0::<GetGizmos>b__2(LocalTargetInfo)	must	!this.IsLinked && this.Spawned
+Outposts	Outposts.Outpost+<>c__DisplayClass72_0::<GetGizmos>b__4()	must	this.occupants.Contains(p) && this.occupants.Count > 1
+MVCF	MVCF.Reloading.Comps.VerbComp_Reloadable_ChangeableAmmo+<>c__DisplayClass3_0::<get_AmmoOptions>b__1()	must	this.LoadedAmmo.Contains(t)
+PipeSystem	PipeSystem.ProcessStack::Reorder(Process,Int32)	skip	self.Processes.IndexOf(arg0) >= 0 && self.Processes.IndexOf(arg0) + arg1 >= 0 && self.Processes.IndexOf(arg0) + arg1 < self.Processes.Count
+PipeSystem	PipeSystem.Process::Notify_OverclockChange(Single)	each	what is left to do is reckoned from the speed last counted with, see Conditions.Repairs
+# Hive Creature Framework
+HiveCreatureFramework	HiveCreatureFramework.CompHiveEvolution::AddEvolutionProgress(HiveEvolutionOptionDef)	must	{RimCoop.Conditions+Words}.CanEvolve(self, arg0)
+HiveCreatureFramework	HiveCreatureFramework.CompHiveEvolution+<>c__DisplayClass17_0::<TryStartEvolution>b__0()	must	{RimCoop.Conditions+Words}.CanEvolve(this, option)
+HiveCreatureFramework	HiveCreatureFramework.CompHiveContainer+<>c__DisplayClass22_0::<Draw>b__0()	must	this.units.Contains(unit) && !unit.Destroyed
+HiveCreatureFramework	HiveCreatureFramework.UnitGroup::AcceptUnit(Pawn)	skip	!self.units.Contains(arg0)
+HiveCreatureFramework	HiveCreatureFramework.UnitGroup::AcceptUnit(Pawn)	skip	{HiveCreatureFramework.HCFGameUtility}.GetUnitComp(arg0).group == null || {HiveCreatureFramework.HCFGameUtility}.GetUnitComp(arg0).group.hive == null || {HiveCreatureFramework.HCFGameUtility}.GetUnitComp(arg0).group.hive.Map != self.Map
+HiveCreatureFramework	HiveCreatureFramework.UnitGroup::AcceptUnit(Pawn)	must	{HiveCreatureFramework.GameComponent_UnitGroup}.Instance.groups.Contains(self) && self.CanAccept(arg0).Accepted
+HiveCreatureFramework	HiveCreatureFramework.UnitGroup+<>c__DisplayClass45_2::<Draw>b__4()	must	{HiveCreatureFramework.GameComponent_UnitGroup}.Instance.groups.Contains(g) && this.units.Contains(unit) && g.CanAccept(unit).Accepted
+HiveCreatureFramework	HiveCreatureFramework.HiveTabOption_Group+<>c__DisplayClass5_1::<OpenUngroupedUnitMenu>b__0()	must	{HiveCreatureFramework.GameComponent_UnitGroup}.Instance.groups.Contains(group) && group.CanAccept(unit).Accepted && {HiveCreatureFramework.HCFGameUtility}.GetUnitComp(unit).group == null
+HiveCreatureFramework	HiveCreatureFramework.CompProgressHolder::RequestCancel(Progress)	same	self.progresses.Count
+HiveCreatureFramework	HiveCreatureFramework.CompProgressHolder::RequestCancel(Progress)	same	as(arg0, "HiveCreatureFramework.FormulaProgress").formula.id
+HiveCreatureFramework	HiveCreatureFramework.CompProgressHolder::RequestCancel(Progress)	same	as(arg0, "HiveCreatureFramework.FusionProgress").fusionDef
+HiveCreatureFramework	HiveCreatureFramework.CompProgressHolder::RequestCancel(Progress)	same	as(arg0, "HiveCreatureFramework.ModificationProgress").modificationDef
+HiveCreatureFramework	HiveCreatureFramework.CompProgressHolder::RequestCancel(Progress)	same	as(arg0, "HiveCreatureFramework.ItemSpawnData").item
+HiveCreatureFramework	HiveCreatureFramework.CompProgressHolder::RequestCancel(Progress)	same	as(arg0, "HiveCreatureFramework.ModificationProgress").requiredUnit
+HiveCreatureFramework	HiveCreatureFramework.CompProgressHolder::RequestCancel(Progress)	same	as(arg0, "HiveCreatureFramework.PromotionProgress").pawn
+HiveCreatureFramework	HiveCreatureFramework.CompProgressHolder::RequestMoveUp(Progress)	same	self.progresses.Count
+HiveCreatureFramework	HiveCreatureFramework.CompProgressHolder::RequestMoveUp(Progress)	same	as(arg0, "HiveCreatureFramework.FormulaProgress").formula.id
+HiveCreatureFramework	HiveCreatureFramework.CompProgressHolder::RequestMoveUp(Progress)	same	as(arg0, "HiveCreatureFramework.FusionProgress").fusionDef
+HiveCreatureFramework	HiveCreatureFramework.CompProgressHolder::RequestMoveUp(Progress)	same	as(arg0, "HiveCreatureFramework.ModificationProgress").modificationDef
+HiveCreatureFramework	HiveCreatureFramework.CompProgressHolder::RequestMoveUp(Progress)	same	as(arg0, "HiveCreatureFramework.ItemSpawnData").item
+HiveCreatureFramework	HiveCreatureFramework.CompProgressHolder::RequestMoveUp(Progress)	same	as(arg0, "HiveCreatureFramework.ModificationProgress").requiredUnit
+HiveCreatureFramework	HiveCreatureFramework.CompProgressHolder::RequestMoveUp(Progress)	same	as(arg0, "HiveCreatureFramework.PromotionProgress").pawn
+HiveCreatureFramework	HiveCreatureFramework.CompProgressHolder::RequestMoveDown(Progress)	same	self.progresses.Count
+HiveCreatureFramework	HiveCreatureFramework.CompProgressHolder::RequestMoveDown(Progress)	same	as(arg0, "HiveCreatureFramework.FormulaProgress").formula.id
+HiveCreatureFramework	HiveCreatureFramework.CompProgressHolder::RequestMoveDown(Progress)	same	as(arg0, "HiveCreatureFramework.FusionProgress").fusionDef
+HiveCreatureFramework	HiveCreatureFramework.CompProgressHolder::RequestMoveDown(Progress)	same	as(arg0, "HiveCreatureFramework.ModificationProgress").modificationDef
+HiveCreatureFramework	HiveCreatureFramework.CompProgressHolder::RequestMoveDown(Progress)	same	as(arg0, "HiveCreatureFramework.ItemSpawnData").item
+HiveCreatureFramework	HiveCreatureFramework.CompProgressHolder::RequestMoveDown(Progress)	same	as(arg0, "HiveCreatureFramework.ModificationProgress").requiredUnit
+HiveCreatureFramework	HiveCreatureFramework.CompProgressHolder::RequestMoveDown(Progress)	same	as(arg0, "HiveCreatureFramework.PromotionProgress").pawn
+HiveCreatureFramework	HiveCreatureFramework.CompHiveFormulaSpawner::TryStartFormula(Formula)	same	arg0.id
+# Exosuit Framework
+Exosuit	Exosuit.CompModuleWeapon+<>c__DisplayClass7_0::<CompGetWornGizmosExtra>b__0()	must	comp(wearer.equipment.Primary, "Exosuit.CompApparelForcedWeapon") != null
+Exosuit	Exosuit.CompModuleWeapon+<>c__DisplayClass7_0::<CompGetWornGizmosExtra>b__1()	skip	wearer.equipment.Primary != this.Weapon
+Exosuit	Exosuit.CompModuleWeapon+<>c__DisplayClass7_0::<CompGetWornGizmosExtra>b__1()	must	as(this.parent, "RimWorld.Apparel").Wearer == wearer && !{Exosuit.MechUtility}.IsWreckedModule(this.parent)
+# Nice Inventory Tab
+NiceInventoryTab	NiceInventoryTab.CommandUtility::CommandEquipWeaponFromInventory(Pawn,ThingWithComps)	skip	arg0.equipment.Primary != arg1
+NiceInventoryTab	NiceInventoryTab.CommandUtility::CommandEquipWeaponFromInventory(Pawn,ThingWithComps)	must	arg0.inventory.innerContainer.Contains(arg1)
+# Dubs Mint Menus: the list is addressed by places in it
+DubsMintMenus	DubsMintMenus.MainTabWindow_MintResearch+MysterBox::RollQueue()	same	{DubsMintMenus.HarmonyPatches+Patch_FinishProject}.TargetProjectQueue[0]	MoveUp
+DubsMintMenus	DubsMintMenus.MainTabWindow_MintResearch+MysterBox::RollQueue()	together	DubsMintMenus.MainTabWindow_MintResearch+MysterBox::InsertQueue(Int32,ResearchProjectDef)
+DubsMintMenus	DubsMintMenus.MainTabWindow_MintResearch+MysterBox::NullOff()	together	DubsMintMenus.MainTabWindow_MintResearch+MysterBox::InsertQueue(Int32,ResearchProjectDef)
+DubsMintMenus	DubsMintMenus.MainTabWindow_MintResearch+MysterBox::NullOff()	same	{RimCoop.Conditions+Words}.MintNow()	ignore
+DubsMintMenus	DubsMintMenus.MainTabWindow_MintResearch+MysterBox::InsertQueue(Int32,ResearchProjectDef)	skip	{DubsMintMenus.HarmonyPatches+Patch_FinishProject}.TargetProject == arg1 || {Verse.Find}.ResearchManager.currentProj == arg1
+DubsMintMenus	DubsMintMenus.MainTabWindow_MintResearch+MysterBox::InsertQueue(Int32,ResearchProjectDef)	must	arg0 <= {DubsMintMenus.HarmonyPatches+Patch_FinishProject}.TargetProjectQueue.Count
+DubsMintMenus	DubsMintMenus.MainTabWindow_MintResearch::NextResearchProject(ResearchProjectDef)	same	{RimCoop.Conditions+Words}.MintNow()	KeepPlan
+DubsMintMenus	DubsMintMenus.MainTabWindow_MintResearch+MysterBox::OrderQueue(Int32,Int32)	same	{DubsMintMenus.HarmonyPatches+Patch_FinishProject}.TargetProjectQueue[arg0]	ignore
+DubsMintMenus	DubsMintMenus.MainTabWindow_MintResearch+MysterBox::OrderQueue(Int32,Int32)	skip	arg0 >= 0 && arg0 < {DubsMintMenus.HarmonyPatches+Patch_FinishProject}.TargetProjectQueue.Count && arg1 <= {DubsMintMenus.HarmonyPatches+Patch_FinishProject}.TargetProjectQueue.Count
+# Useful Marks: the same
+UsefulColonistBar	UsefulMarks.PawnLabelCustomColors_WorldComponent::RemoveMarker(Int32)	same	self.UserMarkers.Count
+UsefulColonistBar	UsefulMarks.PawnLabelCustomColors_WorldComponent::RemoveMarker(Int32)	same	self.UserMarkers[arg0].iconName
+UsefulColonistBar	UsefulMarks.PawnLabelCustomColors_WorldComponent::RemoveMarker(Int32)	same	self.UserMarkers[arg0].description
+UsefulColonistBar	UsefulMarks.PawnLabelCustomColors_WorldComponent::MoveMarker(Int32,Int32)	same	self.UserMarkers.Count
+UsefulColonistBar	UsefulMarks.PawnLabelCustomColors_WorldComponent::MoveMarker(Int32,Int32)	same	self.UserMarkers[arg0].iconName
+UsefulColonistBar	UsefulMarks.PawnLabelCustomColors_WorldComponent::MoveMarker(Int32,Int32)	same	self.UserMarkers[arg0].description
+UsefulColonistBar	UsefulMarks.PawnLabelCustomColors_WorldComponent::MoveMarker(Int32,Int32)	must	arg1 >= 0 && arg1 < self.UserMarkers.Count
+UsefulColonistBar	UsefulMarks.PawnLabelCustomColors_WorldComponent::ToggleAssign(Pawn,Int32)	same	self.UserMarkers.Count
+UsefulColonistBar	UsefulMarks.PawnLabelCustomColors_WorldComponent::ToggleAssign(Pawn,Int32)	same	self.UserMarkers[arg1].iconName
+UsefulColonistBar	UsefulMarks.PawnLabelCustomColors_WorldComponent::ToggleAssign(Pawn,Int32)	same	self.UserMarkers[arg1].description
+UsefulColonistBar	UsefulMarks.PawnLabelCustomColors_WorldComponent::ToggleAssign(Pawn,Int32)	same	self.IsUserAssigned(arg1, arg0)	ignore
+UsefulColonistBar	UsefulMarks.PawnLabelCustomColors_WorldComponent::SetMarkerExtraData(Int32,String,String)	same	self.UserMarkers.Count
+UsefulColonistBar	UsefulMarks.PawnLabelCustomColors_WorldComponent::SetMarkerExtraData(Int32,String,String)	same	self.UserMarkers[arg0].iconName
+UsefulColonistBar	UsefulMarks.PawnLabelCustomColors_WorldComponent::SetMarkerExtraData(Int32,String,String)	same	self.UserMarkers[arg0].description
+UsefulColonistBar	UsefulMarks.PawnLabelCustomColors_WorldComponent::SetMarkerDescription(Int32,String)	same	self.UserMarkers.Count
+UsefulColonistBar	UsefulMarks.PawnLabelCustomColors_WorldComponent::SetMarkerDescription(Int32,String)	same	self.UserMarkers[arg0].iconName
+UsefulColonistBar	UsefulMarks.PawnLabelCustomColors_WorldComponent::SetMarkerIcon(Int32,String)	same	self.UserMarkers.Count
+UsefulColonistBar	UsefulMarks.PawnLabelCustomColors_WorldComponent::SetMarkerIcon(Int32,String)	same	self.UserMarkers[arg0].iconName
+UsefulColonistBar	UsefulMarks.PawnLabelCustomColors_WorldComponent::SetMarkerIcon(Int32,String)	same	self.UserMarkers[arg0].description
+UsefulColonistBar	UsefulMarks.PawnLabelCustomColors_WorldComponent::SetMarkerColor(Int32,Color)	same	self.UserMarkers.Count
+UsefulColonistBar	UsefulMarks.PawnLabelCustomColors_WorldComponent::SetMarkerColor(Int32,Color)	same	self.UserMarkers[arg0].iconName
+UsefulColonistBar	UsefulMarks.PawnLabelCustomColors_WorldComponent::SetMarkerColor(Int32,Color)	same	self.UserMarkers[arg0].description
+UsefulColonistBar	UsefulMarks.PawnLabelCustomColors_WorldComponent::SetMarkerColorAccent(Int32,Color)	same	self.UserMarkers.Count
+UsefulColonistBar	UsefulMarks.PawnLabelCustomColors_WorldComponent::SetMarkerColorAccent(Int32,Color)	same	self.UserMarkers[arg0].iconName
+UsefulColonistBar	UsefulMarks.PawnLabelCustomColors_WorldComponent::SetMarkerColorAccent(Int32,Color)	same	self.UserMarkers[arg0].description
+UsefulColonistBar	UsefulMarks.PawnLabelCustomColors_WorldComponent::SetMarkerSide(Int32,Int32)	same	self.UserMarkers.Count
+UsefulColonistBar	UsefulMarks.PawnLabelCustomColors_WorldComponent::SetMarkerSide(Int32,Int32)	same	self.UserMarkers[arg0].iconName
+UsefulColonistBar	UsefulMarks.PawnLabelCustomColors_WorldComponent::SetMarkerSide(Int32,Int32)	same	self.UserMarkers[arg0].description
+UsefulColonistBar	UsefulMarks.PawnLabelCustomColors_WorldComponent::SetMarkerCondition(Int32,Int32,Int32)	same	self.UserMarkers.Count
+UsefulColonistBar	UsefulMarks.PawnLabelCustomColors_WorldComponent::SetMarkerCondition(Int32,Int32,Int32)	same	self.UserMarkers[arg0].iconName
+UsefulColonistBar	UsefulMarks.PawnLabelCustomColors_WorldComponent::SetMarkerCondition(Int32,Int32,Int32)	same	self.UserMarkers[arg0].description
+UsefulColonistBar	UsefulMarks.PawnLabelCustomColors_WorldComponent::SetMarkerCondition(Int32,Int32,Int32)	same	self.UserMarkers[arg0].conditions.Count
+UsefulColonistBar	UsefulMarks.PawnLabelCustomColors_WorldComponent::ToggleMarkerConditionOperation(Int32,Int32)	same	self.UserMarkers.Count
+UsefulColonistBar	UsefulMarks.PawnLabelCustomColors_WorldComponent::ToggleMarkerConditionOperation(Int32,Int32)	same	self.UserMarkers[arg0].iconName
+UsefulColonistBar	UsefulMarks.PawnLabelCustomColors_WorldComponent::ToggleMarkerConditionOperation(Int32,Int32)	same	self.UserMarkers[arg0].description
+UsefulColonistBar	UsefulMarks.PawnLabelCustomColors_WorldComponent::ToggleMarkerConditionOperation(Int32,Int32)	same	self.UserMarkers[arg0].conditions.Count
+UsefulColonistBar	UsefulMarks.PawnLabelCustomColors_WorldComponent::ToggleMarkerConditionOperation(Int32,Int32)	same	self.UserMarkers[arg0].conditions[arg1].GetTypeIndex()
+UsefulColonistBar	UsefulMarks.PawnLabelCustomColors_WorldComponent::ToggleMarkerConditionOperation(Int32,Int32)	same	self.UserMarkers[arg0].conditions[arg1].Operation	ignore
+UsefulColonistBar	UsefulMarks.PawnLabelCustomColors_WorldComponent::MarkerClearConditions(Int32)	same	self.UserMarkers.Count
+UsefulColonistBar	UsefulMarks.PawnLabelCustomColors_WorldComponent::MarkerClearConditions(Int32)	same	self.UserMarkers[arg0].iconName
+UsefulColonistBar	UsefulMarks.PawnLabelCustomColors_WorldComponent::MarkerClearConditions(Int32)	same	self.UserMarkers[arg0].description
+UsefulColonistBar	UsefulMarks.PawnLabelCustomColors_WorldComponent::SetMarkerConditionPriority(Int32,Int32)	same	self.UserMarkers.Count
+UsefulColonistBar	UsefulMarks.PawnLabelCustomColors_WorldComponent::SetMarkerConditionPriority(Int32,Int32)	same	self.UserMarkers[arg0].iconName
+UsefulColonistBar	UsefulMarks.PawnLabelCustomColors_WorldComponent::SetMarkerConditionPriority(Int32,Int32)	same	self.UserMarkers[arg0].description
+UsefulColonistBar	UsefulMarks.PawnLabelCustomColors_WorldComponent::SetMarkerConditionInverted(Int32,Int32,Boolean)	same	self.UserMarkers.Count
+UsefulColonistBar	UsefulMarks.PawnLabelCustomColors_WorldComponent::SetMarkerConditionInverted(Int32,Int32,Boolean)	same	self.UserMarkers[arg0].iconName
+UsefulColonistBar	UsefulMarks.PawnLabelCustomColors_WorldComponent::SetMarkerConditionInverted(Int32,Int32,Boolean)	same	self.UserMarkers[arg0].description
+UsefulColonistBar	UsefulMarks.PawnLabelCustomColors_WorldComponent::SetMarkerConditionInverted(Int32,Int32,Boolean)	same	self.UserMarkers[arg0].conditions.Count
+UsefulColonistBar	UsefulMarks.PawnLabelCustomColors_WorldComponent::SetMarkerConditionInverted(Int32,Int32,Boolean)	same	self.UserMarkers[arg0].conditions[arg1].GetTypeIndex()
+UsefulColonistBar	UsefulMarks.PawnLabelCustomColors_WorldComponent::SetMarkerConditionInverted(Int32,Int32,Boolean)	skip	self.UserMarkers[arg0].conditions[arg1].Inverted != arg2
+UsefulColonistBar	UsefulMarks.PawnLabelCustomColors_WorldComponent::SetMarkerConditionParam(Int32,Int32,Int32)	same	self.UserMarkers.Count
+UsefulColonistBar	UsefulMarks.PawnLabelCustomColors_WorldComponent::SetMarkerConditionParam(Int32,Int32,Int32)	same	self.UserMarkers[arg0].iconName
+UsefulColonistBar	UsefulMarks.PawnLabelCustomColors_WorldComponent::SetMarkerConditionParam(Int32,Int32,Int32)	same	self.UserMarkers[arg0].description
+UsefulColonistBar	UsefulMarks.PawnLabelCustomColors_WorldComponent::SetMarkerConditionParam(Int32,Int32,Int32)	same	self.UserMarkers[arg0].conditions.Count
+UsefulColonistBar	UsefulMarks.PawnLabelCustomColors_WorldComponent::SetMarkerConditionParam(Int32,Int32,Int32)	same	self.UserMarkers[arg0].conditions[arg1].GetTypeIndex()
+UsefulColonistBar	UsefulMarks.PawnLabelCustomColors_WorldComponent::ToggleMarkerConditionParam(Int32,Int32,Int32)	same	self.UserMarkers.Count
+UsefulColonistBar	UsefulMarks.PawnLabelCustomColors_WorldComponent::ToggleMarkerConditionParam(Int32,Int32,Int32)	same	self.UserMarkers[arg0].iconName
+UsefulColonistBar	UsefulMarks.PawnLabelCustomColors_WorldComponent::ToggleMarkerConditionParam(Int32,Int32,Int32)	same	self.UserMarkers[arg0].description
+UsefulColonistBar	UsefulMarks.PawnLabelCustomColors_WorldComponent::ToggleMarkerConditionParam(Int32,Int32,Int32)	same	self.UserMarkers[arg0].conditions.Count
+UsefulColonistBar	UsefulMarks.PawnLabelCustomColors_WorldComponent::ToggleMarkerConditionParam(Int32,Int32,Int32)	same	self.UserMarkers[arg0].conditions[arg1].GetTypeIndex()
+UsefulColonistBar	UsefulMarks.PawnLabelCustomColors_WorldComponent::ToggleMarkerConditionParam(Int32,Int32,Int32)	same	{RimCoop.Conditions+Words}.MarkEntry(self.UserMarkers[arg0].conditions[arg1], arg2)	=TickEntry
+UsefulColonistBar	UsefulMarks.PawnLabelCustomColors_WorldComponent::SetMarkerConditionFor(Int32,Int32,Boolean)	same	self.UserMarkers.Count
+UsefulColonistBar	UsefulMarks.PawnLabelCustomColors_WorldComponent::SetMarkerConditionFor(Int32,Int32,Boolean)	same	self.UserMarkers[arg0].iconName
+UsefulColonistBar	UsefulMarks.PawnLabelCustomColors_WorldComponent::SetMarkerConditionFor(Int32,Int32,Boolean)	same	self.UserMarkers[arg0].description
+UsefulColonistBar	UsefulMarks.PawnLabelCustomColors_WorldComponent::SetMarkerConditionShowOnColonistBar(Int32,ShowMode)	same	self.UserMarkers.Count
+UsefulColonistBar	UsefulMarks.PawnLabelCustomColors_WorldComponent::SetMarkerConditionShowOnColonistBar(Int32,ShowMode)	same	self.UserMarkers[arg0].iconName
+UsefulColonistBar	UsefulMarks.PawnLabelCustomColors_WorldComponent::SetMarkerConditionShowOnColonistBar(Int32,ShowMode)	same	self.UserMarkers[arg0].description
+UsefulColonistBar	UsefulMarks.PawnLabelCustomColors_WorldComponent::SetMarkerDraftMode(Int32,DraftMode)	same	self.UserMarkers.Count
+UsefulColonistBar	UsefulMarks.PawnLabelCustomColors_WorldComponent::SetMarkerDraftMode(Int32,DraftMode)	same	self.UserMarkers[arg0].iconName
+UsefulColonistBar	UsefulMarks.PawnLabelCustomColors_WorldComponent::SetMarkerDraftMode(Int32,DraftMode)	same	self.UserMarkers[arg0].description

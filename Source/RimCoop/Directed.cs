@@ -131,7 +131,7 @@ internal static partial class Directed
         var usable = options.Where(o => !o.Disabled && o.action != null).ToList();
         var one = usable.Find(o => o.Label.Contains(text, StringComparison.OrdinalIgnoreCase)) ?? usable.Find(o => $"{o.action.Method.DeclaringType}.{o.action.Method.Name}".Contains(text))
             ?? throw new Exception($"the menu has no '{text}', only: {string.Join(" | ", options.Select(o => o.Label + (o.Disabled ? " (off)" : " " + o.action?.Method.Name)))}");
-        one.Chosen(false, menu); menu?.Close(doCloseSound: false);
+        chosen = one.Label; one.Chosen(false, menu); menu?.Close(doCloseSound: false);
     }
 
     /// <summary>Right-clicks something with a colonist and chooses from the menu.</summary>
@@ -196,10 +196,10 @@ internal static partial class Directed
             // Everything asked for twice: it has to come out the same, and the second one may be refused. That one takes a moment longer.
             if ((!done || missing.Count > 0 || no && refused.Count == 0) && (no || refused.Count == 0 || Intents.Twice) && time < now.Seconds) return;
             if (Intents.Twice && done && settled++ < 30) return;
-            string facts = $"{now.Order}: {(missing.Count > 0 ? "not sent " + string.Join(", ", missing) + ", " : "")}{(done ? "result seen" : "no result")} after {time:N1}s{(why != null ? ", " + why : "")}{(refused.Count > 0 ? ", refused: " + string.Join(", ", refused) : "")}, sent {(sent.Count == 0 ? "nothing" : string.Join(", ", sent.Distinct()))}{(troubles.Count > 0 ? ", errors: " + string.Join(" / ", troubles.Take(3)) : "")}";
+            string facts = $"{now.Order}: {(missing.Count > 0 ? "not sent " + string.Join(", ", missing) + ", " : "")}{(done ? "result seen" : "no result")} after {time:N1}s{(!done && stuck != null ? ", " + stuck : "")}{(!done && chosen != null ? $", chose '{chosen}'" : "")}{(why != null ? ", " + why : "")}{(refused.Count > 0 ? ", refused: " + string.Join(", ", refused) : "")}, sent {(sent.Count == 0 ? "nothing" : string.Join(", ", sent.Distinct()))}{(troubles.Count > 0 ? ", errors: " + string.Join(" / ", troubles.Take(3)) : "")}";
             End(done && missing.Count == 0 && (Intents.Twice && !no || refused.Count > 0 == no) && troubles.Count == 0, facts); return;
         }
-        sent.Clear(); refused.Clear(); troubles.Clear(); settled = 0;
+        sent.Clear(); refused.Clear(); troubles.Clear(); settled = 0; stuck = chosen = null;
         try { if (!ByHand(cases.MoveNext)) { over = true; return; } }
         catch (Exception e) { bad.Add("the list of cases ends early: " + e); over = true; return; }
         now = cases.Current; since = Stopwatch.GetTimestamp(); wait = 0;

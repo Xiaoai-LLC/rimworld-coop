@@ -19,10 +19,11 @@ namespace RimCoop;
 /// the guest against its copy of the world; the steps that would change that world are listed in
 /// orders.tsv and are sent to the host, which does them with the same game code.
 /// </summary>
-internal static class Orders
+internal static partial class Orders
 {
     /// <summary>What the guest's own game does with a call it sends: nothing, nothing but say yes, the same as the host, or wait for the host's answer.</summary>
-    internal enum Kind : byte { Send, True, Echo, Wait }
+    /// <remarks>Two are not sent at all: only the host can do it and the player is told so, or a guest's game must never do it.</remarks>
+    internal enum Kind : byte { Send, True, Echo, Wait, Host, Quiet }
 
     internal sealed record Order(int Index, MethodBase Method, Kind Kind, FieldInfo[] Statics)
     {
@@ -31,6 +32,11 @@ internal static class Orders
         /// <summary>For a setter: how to see whether it would change anything.</summary>
         internal readonly MethodInfo? Getter = Method is MethodInfo { IsStatic: false } && Method.Name.StartsWith("set_") && Method.GetParameters().Length == 1
             ? AccessTools.PropertyGetter(Method.DeclaringType, Method.Name[4..]) : null;
+        /// <summary>Found by the search in another mod, or named in mods.tsv.</summary>
+        internal bool FromMod, Pressed;
+        internal OnceOnly.Looks LooksAt;
+        /// <summary>Turned out to be upkeep, see <see cref="IsUpkeep"/>.</summary>
+        internal bool Local; internal readonly Dictionary<int, int> Often = new(); internal long FirstAt;
         internal bool IsDesignator = typeof(Designator).IsAssignableFrom(Method.DeclaringType) && Method.Name is nameof(Designator.DesignateSingleCell) or nameof(Designator.DesignateMultiCell) or nameof(Designator.DesignateThing);
         /// <summary>The last call while the mouse button is held down, to drop repetitions of it.</summary>
         internal byte[]? Stroke; internal object? LastSelf; internal long LastAt;
@@ -52,7 +58,7 @@ internal static class Orders
 
     // ---- the list
 
-    static string Resource(string name)
+    internal static string Resource(string name)
     {
         using var stream = typeof(Orders).Assembly.GetManifestResourceStream(name) ?? throw new FileNotFoundException(name);
         return new StreamReader(stream, Encoding.UTF8).ReadToEnd();
@@ -61,11 +67,12 @@ internal static class Orders
     const BindingFlags Every = BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
 
     /// <summary>"RimWorld.Type+Nested::Method(Arg,Arg)", the way the analysis tool prints it.</summary>
-    internal static MethodBase? Parse(string text)
+    internal static MethodBase? Parse(string text) => Parse(text, typeof(Thing).Assembly);
+    static MethodBase? Parse(string text, Assembly home)
     {
         int colons = text.IndexOf("::", StringComparison.Ordinal), open = text.LastIndexOf('(');
         if (colons < 0 || open < colons) return null;
-        var type = typeof(Thing).Assembly.GetType(text[..colons]); if (type == null) return null;
+        var type = home.GetType(text[..colons]); if (type == null) return null;
         string name = text[(colons + 2)..open], args = text[(open + 1)..^1];
         var named = type.GetMethods(Every).Cast<MethodBase>().Concat(type.GetConstructors(Every)).Where(m => m.Name == name).ToList();
         // Generic arguments contain commas only inside brackets, which the short names do not have.
@@ -77,7 +84,7 @@ internal static class Orders
     {
         string orders = Resource("orders.tsv"), stores = Resource("stores.tsv");
         var types = typeof(Thing).Assembly.GetTypes();
-        var chosen = new Dictionary<MethodBase, (Kind Kind, FieldInfo[] Statics)>();
+        var chosen = new Dictionary<MethodBase, (Kind Kind, FieldInfo[] Statics)>(); var roots = new List<(MethodInfo Root, (Kind, FieldInfo[]) How)>();
         FieldInfo? Field(string name)
         {
             int dot = name.LastIndexOf('.'); string type = name[..dot], field = name[(dot + 1)..];
@@ -93,15 +100,18 @@ internal static class Orders
             var how = (kind, parts.Length > 2 ? parts[2].Split(',').Select(Field).OfType<FieldInfo>().ToArray() : Array.Empty<FieldInfo>());
             if (!method.IsAbstract) chosen[method] = how;
             // Whoever names a virtual method means every version of it.
+            if (method is MethodInfo { IsVirtual: true, IsFinal: false } named) roots.Add((named, how));
             if (method is MethodInfo { IsVirtual: true, IsFinal: false } root)
                 foreach (var type in types)
                     if (type != root.DeclaringType && root.DeclaringType!.IsAssignableFrom(type) && !type.IsInterface)
                         foreach (var version in Versions(type, root)) chosen.TryAdd(version, how);
         }
+        // The same step in a class of another mod.
+        foreach (var (root, how) in roots) foreach (var version in VersionsInMods(root)) chosen.TryAdd(version, how);
         // The mod's own commands: static methods that the guest calls by name and the host carries out.
         foreach (var method in typeof(Commands).GetMethods(Every).Where(m => m.GetCustomAttribute<CommandAttribute>() != null))
         { chosen[method] = (method.GetCustomAttribute<CommandAttribute>()!.Wait ? Kind.Wait : Kind.Send, Array.Empty<FieldInfo>()); commands[method.Name] = null!; }
-        foreach (var (method, (kind, statics)) in chosen.Where(c => c.Key.GetMethodBody() != null && !c.Key.ContainsGenericParameters).OrderBy(c => c.Key.Module.Name == "RimCoop.dll").ThenBy(c => c.Key.MetadataToken))
+        foreach (var (method, (kind, statics)) in chosen.Where(c => c.Key.GetMethodBody() != null && !c.Key.ContainsGenericParameters).OrderBy(c => c.Key.Module == typeof(Thing).Module ? -1 : mods.IndexOf(c.Key.Module.Assembly) is >= 0 and var place ? place + 1 : 0).ThenBy(c => c.Key.MetadataToken))
         {
             var order = new Order(all.Count, method, kind, statics); all.Add(order);
             if (commands.ContainsKey(method.Name) && method.DeclaringType == typeof(Commands)) commands[method.Name] = order; else byMethod[method] = order;
@@ -117,13 +127,28 @@ internal static class Orders
             fields.Add(field);
         }
         foreach (var field in storing.Values.SelectMany(f => f).Distinct().OrderBy(f => f.MetadataToken)) { storeIndex[field] = storeFields.Count; storeFields.Add(field); }
-        uint hash = 2166136261;
+        storesOfGame = storeFields.Count; uint hash = 2166136261;
         // Git may give the lists Windows line ends; that must not make two copies of the same source refuse each other.
         foreach (char c in orders + stores) if (c != '\r') unchecked { hash = (hash ^ c) * 16777619; }
         ListHash = hash;
-        KeepWhole();
+        KeepWhole(byMethod.Keys.Concat(storing.Keys));
         foreach (var name in Unknown) RimCoopMod.Complain("not found in this version of the game: " + name);
     }
+
+    static int storesOfGame;
+    static List<(Type Type, MethodInfo[] Own)>? modTypes;
+    static IEnumerable<MethodBase> VersionsInMods(MethodInfo root)
+    {
+        modTypes ??= mods.SelectMany(TypesOf).Where(t => !t.IsInterface && !t.ContainsGenericParameters).Select(t => (t, t.GetMethods(Every).Where(m => m.IsVirtual && !m.IsAbstract).ToArray())).ToList();
+        var home = root.DeclaringType!; var first = root.GetBaseDefinition();
+        foreach (var (type, own) in modTypes)
+        {
+            if (!home.IsAssignableFrom(type)) continue;
+            if (home.IsInterface) { foreach (var one in Versions(type, root)) yield return one; continue; }
+            foreach (var one in own) if (one.Name == root.Name && one.GetBaseDefinition() == first) yield return one;
+        }
+    }
+    internal static Type[] TypesOf(Assembly assembly) { try { return assembly.GetTypes(); } catch (ReflectionTypeLoadException e) { return e.Types.Where(t => t != null).ToArray()!; } }
 
     static IEnumerable<MethodBase> Versions(Type type, MethodInfo root) => root.DeclaringType!.IsInterface
         ? (type.IsAbstract && type.IsInterface ? Array.Empty<MethodInfo>() : type.GetInterfaceMap(root.DeclaringType).TargetMethods.Where((_, i) => type.GetInterfaceMap(root.DeclaringType).InterfaceMethods[i] == root)).Where(m => m.DeclaringType == type)
@@ -133,12 +158,12 @@ internal static class Orders
     /// Short methods are copied into their callers when the game gets warm, and a copy cannot be caught.
     /// This has to happen before the interface runs for the first time.
     /// </summary>
-    static void KeepWhole()
+    static void KeepWhole(IEnumerable<MethodBase> methods)
     {
         var triple = typeof(Harmony).Assembly.GetType("MonoMod.Core.Platforms.PlatformTriple")?.GetProperty("Current", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)?.GetValue(null);
         var keep = triple?.GetType().GetMethod("TryDisableInlining", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
         if (keep == null) { RimCoopMod.Complain("this Harmony cannot keep methods from being inlined"); return; }
-        foreach (var method in byMethod.Keys.Concat(storing.Keys))
+        foreach (var method in methods)
             try { if (keep.Invoke(triple, new object?[] { method, default(RuntimeMethodHandle) }) is false) throw new NotSupportedException(); }
             catch (Exception e) { RimCoopMod.Complain($"{method.DeclaringType}::{method.Name} may be inlined: {e.Message}"); }
     }
@@ -158,10 +183,12 @@ internal static class Orders
         }
         // Before every other change to these methods: what has been sent must not also run here.
         var how = new Dictionary<Kind, HarmonyMethod>();
-        foreach (var (kind, name) in new[] { (Kind.Send, nameof(Forward)), (Kind.True, nameof(ForwardTrue)), (Kind.Echo, nameof(ForwardEcho)), (Kind.Wait, nameof(ForwardWait)) }) how[kind] = new HarmonyMethod(typeof(Orders), name) { priority = Priority.First };
+        foreach (var (kind, name) in new[] { (Kind.Send, nameof(Forward)), (Kind.True, nameof(ForwardTrue)), (Kind.Echo, nameof(ForwardEcho)), (Kind.Wait, nameof(ForwardWait)), (Kind.Host, nameof(Forward)), (Kind.Quiet, nameof(Forward)) }) how[kind] = new HarmonyMethod(typeof(Orders), name) { priority = Priority.First };
         var echoed = new HarmonyMethod(typeof(Orders), nameof(Echoed)); var waitVoid = new HarmonyMethod(typeof(Orders), nameof(ForwardWaitVoid)) { priority = Priority.First };
         foreach (var (method, order) in byMethod)
         {
+            // Can be asked for by the host only.
+            if (order.Method.DeclaringType!.ContainsGenericParameters) continue;
             bool isVoid = method is not MethodInfo { ReturnType: var type } || type == typeof(void);
             Patch(method, order.Kind == Kind.Wait && isVoid ? waitVoid : how[order.Kind], null);
             if (order.Kind == Kind.Echo) try { harmony.Patch(method, finalizer: echoed); } catch (Exception e) { failed++; RimCoopMod.Complain($"cannot catch the end of {order.Name}: {e.Message}"); }
@@ -179,6 +206,8 @@ internal static class Orders
 
     /// <summary>Set while the interface only works out what to show: nothing it calls then is the player's wish.</summary>
     internal static int Muted;
+    /// <summary>A mod is just making something that belongs to this game alone, and fills it by the game's own methods.</summary>
+    internal static int Making;
     /// <summary>Set while the player's interface runs. Outside of it nobody has pressed anything.</summary>
     internal static bool Interface;
 
@@ -232,8 +261,22 @@ internal static class Orders
 
     static Verdict Catch(MethodBase method, object? self, object?[] args)
     {
-        if (!Catches) return Verdict.Run;
         if (!byMethod.TryGetValue(method, out var order)) { RimCoopMod.Complain("unlisted order " + method); return Verdict.Skip; }
+        if (order.Kind == Kind.Quiet) return Session.IsReplica ? Verdict.Skip : Verdict.Run;
+        if (!Catches) return Verdict.Run;
+        return Decide(order, self, args);
+    }
+
+    static Verdict Decide(Order order, object? self, object?[] args)
+    {
+        if (Making > 0) return Verdict.Run;
+        if (order.FromMod)
+        {
+            if (!(ByHand || order.Pressed && JustPressed) || Muted > 0 || order.Local) return Verdict.Run;
+            if (order.Kind == Kind.Host) { Messages.Message("RimCoop.HostOnly".Translate(), MessageTypeDefOf.RejectInput, historical: false); return Verdict.Skip; }
+            if (Session.Stage == Stage.Playing && IsDraft(self)) { Here($"{order.Name} of a draft"); return Verdict.Run; }
+            if (IsUpkeep(order, self, args)) return Verdict.Run;
+        }
         if (IsUnchanged(order, self, args)) { Unchanged++; return Verdict.Skip; }
         if (IsOnlyHere(self)) { Here($"{order.Name} of {self!.GetType().Name}"); return Verdict.Run; }
         if (Session.Stage != Stage.Playing || Muted > 0) return Verdict.Skip;
@@ -291,22 +334,24 @@ internal static class Orders
             codec.Out.Write((ushort)order.Index);
             codec.Write(self);
             for (int i = 0; i < args.Length; i++) codec.Write(order.Parameters[i].IsOut ? null : args[i]);
-            foreach (var field in order.Statics) codec.Write(field.GetValue(null));
-        }, order.Name, order, self);
+            // What is only this player's own affair may be about somebody whom the host does not know.
+            foreach (var field in order.Statics) { var value = field.GetValue(null); codec.Write(order.FromMod && value is Thing or ThingComp && !Codec.CanName(value) ? null : value); }
+        }, order.Name, order, self, args);
         if (sent) Calls++;
         if (sent && order.Kind == Kind.Wait) Wait(order.Name);
         return sent;
     }
 
     /// <summary>False when there is nothing to send, because it cannot be said or because it was said just now.</summary>
-    internal static bool Ask(Act act, Action<Codec> write, string what, Order? order = null, object? self = null)
+    internal static bool Ask(Act act, Action<Codec> write, string what, Order? order = null, object? self = null, object?[]? args = null)
     {
         var body = new MemoryStream(); Codec codec; int from;
         try
         {
             using var w = new BinaryWriter(body, Encoding.UTF8, leaveOpen: true);
             codec = new Codec(w);
-            WriteScene(codec); w.Flush(); from = (int)body.Length;
+            WriteScene(codec, OnceOnly.IsButton(order, self)); if (act == Act.Call) { PermitButton.Restore(self, args ?? Array.Empty<object?>()); var looked = Conditions.Look(order, self, args ?? Array.Empty<object?>()); w.Write((ushort)looked.Length); w.Write(looked); }
+            w.Flush(); from = (int)body.Length;
             write(codec);
         }
         catch (Codec.Problem problem)
@@ -368,12 +413,14 @@ internal static class Orders
     }
     internal static BinaryReader ReadBody(BinaryReader r) => r.ReadBoolean() ? new BinaryReader(new MemoryStream(r.ReadBlock(Session.IsReplica ? Packing.MaxUnpacked : Packing.MaxOrder), writable: false)) : r;
 
+    static int askedIn = -1;
     /// <summary>What the guest has selected, where the mouse is, and which map is on the screen.</summary>
-    static void WriteScene(Codec codec)
+    /// <param name="button">The order is what a button of the selected things does.</param>
+    static void WriteScene(Codec codec, bool button)
     {
         var w = codec.Out;
         w.Write(Find.CurrentMap?.uniqueID ?? -1);
-        w.Write((byte)((Intents.Queueing ? 1 : 0) | (WorldRendererUtility.WorldSelected ? 2 : 0)));
+        w.Write((byte)((Intents.Queueing ? 1 : 0) | (WorldRendererUtility.WorldSelected ? 2 : 0) | (button ? 4 : 0) | (askedIn == Time.frameCount ? 8 : 0))); askedIn = Time.frameCount;
         var mouse = Current.ProgramState == ProgramState.Playing && Find.CurrentMap != null ? UI.MouseMapPosition() : default;
         w.Write(mouse.x); w.Write(mouse.z);
         foreach (var chosen in new[] { Find.Selector.selected, Find.WorldSelector.selected.Cast<object>().ToList() })
@@ -396,10 +443,32 @@ internal static class Orders
     /// <summary>Remembers a value just before the interface may change it.</summary>
     static IEnumerable<CodeInstruction> NoteStores(IEnumerable<CodeInstruction> code, ILGenerator generator, MethodBase original)
     {
-        var fields = storing[original]; var note = AccessTools.Method(typeof(Orders), nameof(Note));
+        var fields = storing[original]; var note = AccessTools.Method(typeof(Orders), nameof(Note)); bool constrained = false;
+        // Lists are changed after they are only read. Those of the game have methods for that, which are listed.
+        static bool IsPlain(object? operand) => operand is not FieldInfo { FieldType: var type } field || type.IsValueType || !typeof(System.Collections.IEnumerable).IsAssignableFrom(type) || type == typeof(string) || storeIndex.GetValueOrDefault(field) < storesOfGame;
         foreach (var step in code)
         {
-            if ((step.opcode == OpCodes.Stfld || step.opcode == OpCodes.Ldflda) && step.operand is FieldInfo field && !field.DeclaringType!.IsValueType && fields.Contains(field) && storeIndex.TryGetValue(field, out int index))
+            if (step.operand is MethodInfo rule && (step.opcode == OpCodes.Call || step.opcode == OpCodes.Callvirt) && !constrained && atCall.TryGetValue((original, rule), out var asked))
+            { yield return new CodeInstruction(OpCodes.Call, Stub(asked, step.opcode == OpCodes.Callvirt)) { labels = step.labels.ToList(), blocks = step.blocks.ToList() }; continue; }
+            constrained = step.opcode == OpCodes.Constrained;
+            // A list that a property hands out, and values that belong to nobody.
+            var via = (step.opcode == OpCodes.Call || step.opcode == OpCodes.Callvirt) && !constrained && step.operand is MethodInfo getter && getter.GetParameters().Length == 0 ? ModScan.Behind(getter) : null;
+            if (step.operand is FieldInfo { IsStatic: true } common && (step.opcode == OpCodes.Stsfld || step.opcode == OpCodes.Ldsflda || step.opcode == OpCodes.Ldsfld && !IsPlain(common)) || via is { IsStatic: true } && (common = via) != null)
+            {
+                if (fields.Contains(common) && storeIndex.TryGetValue(common, out int place))
+                {
+                    yield return new CodeInstruction(OpCodes.Ldnull) { labels = step.labels.ToList(), blocks = step.blocks.Where(b => b.blockType != ExceptionBlockType.EndExceptionBlock).ToList() }; step.labels.Clear(); step.blocks.RemoveAll(b => b.blockType != ExceptionBlockType.EndExceptionBlock);
+                    yield return new CodeInstruction(OpCodes.Ldc_I4, place); yield return new CodeInstruction(OpCodes.Call, note);
+                }
+                yield return step; continue;
+            }
+            if (via is { DeclaringType.IsValueType: false } && fields.Contains(via) && storeIndex.TryGetValue(via, out int inside))
+            {
+                yield return new CodeInstruction(OpCodes.Dup) { labels = step.labels.ToList(), blocks = step.blocks.Where(b => b.blockType != ExceptionBlockType.EndExceptionBlock).ToList() }; step.labels.Clear(); step.blocks.RemoveAll(b => b.blockType != ExceptionBlockType.EndExceptionBlock);
+                yield return new CodeInstruction(OpCodes.Ldc_I4, inside); yield return new CodeInstruction(OpCodes.Call, note);
+                yield return step; continue;
+            }
+            if ((step.opcode == OpCodes.Stfld || step.opcode == OpCodes.Ldflda || step.opcode == OpCodes.Ldfld && !IsPlain(step.operand)) && step.operand is FieldInfo field && !field.DeclaringType!.IsValueType && fields.Contains(field) && storeIndex.TryGetValue(field, out int index))
             {
                 var labels = step.labels.ToList(); step.labels.Clear();
                 LocalBuilder? value = null;
@@ -413,11 +482,18 @@ internal static class Orders
         }
     }
 
+    /// <summary>Stands for the owner of a value that belongs to nobody.</summary>
+    static readonly object nobody = new();
+
     internal static void Note(object? owner, int field)
     {
-        if (owner == null || owner is Def || !Catches || Muted > 0 || Session.Stage != Stage.Playing) return;
-        if (!pending.ContainsKey((owner, field))) pending.Add((owner, field), storeFields[field].GetValue(owner));
+        if (owner is Def || !Catches || Muted > 0 || Session.Stage != Stage.Playing || field >= storesOfGame && !HeldOrByHand) return;
+        if (owner == null) { if (!storeFields[field].IsStatic) return; owner = nobody; }
+        if (!pending.ContainsKey((owner, field))) { var value = storeFields[field].GetValue(owner); pending.Add((owner, field), field < storesOfGame ? value : Remember(value)); }
     }
+
+    /// <summary>For the tests: what a page does that sets the value itself.</summary>
+    internal static void SetByHand(object? owner, FieldInfo field, object? value) { if (!storeIndex.TryGetValue(field, out int at)) throw new Exception(field.Name + " is not sent"); Note(owner, at); field.SetValue(owner, value); }
 
     /// <summary>Sends the values that are different now. Called before the next order, so that the host sees both in the order in which they were given.</summary>
     /// <param name="over">The interface has run to its end. Before that a place that may still set a value stays noted: the game can give an order first and set the value after it.</param>
@@ -430,11 +506,11 @@ internal static class Orders
         foreach (var ((owner, index), before) in noted)
         {
             var field = storeFields[index]; var now = field.GetValue(owner);
-            if (!over && Equals(before, now)) { pending.TryAdd((owner, index), before); continue; }
-            if (Equals(before, now) || before is float a && now is float b && Mathf.Abs(a - b) < 0.00001f) continue;
-            if (!Codec.CanName(owner)) { Here($"{field.DeclaringType!.Name}.{field.Name}"); continue; }
+            if (!over && SameAs(before, now)) { pending.TryAdd((owner, index), before); continue; }
+            if (SameAs(before, now) || before is float a && now is float b && Mathf.Abs(a - b) < 0.00001f) continue;
+            if (!ReferenceEquals(owner, nobody) && !Codec.CanName(owner)) { Here($"{field.DeclaringType!.Name}.{field.Name}"); continue; }
             Stores++; Specials.Stored(field);
-            Ask(Act.Store, codec => { codec.Out.Write((ushort)index); codec.Write(owner); codec.Write(now); }, $"{field.DeclaringType!.Name}.{field.Name} = {now.ToStringSafe()}");
+            Ask(Act.Store, codec => { codec.Out.Write((ushort)index); AsBefore(field, owner, before, now, value => { codec.Write(ReferenceEquals(owner, nobody) ? null : owner); codec.Write(value); }); }, $"{field.DeclaringType!.Name}.{field.Name} = {now.ToStringSafe()}");
         }
     }
 
@@ -443,7 +519,7 @@ internal static class Orders
     internal static Scene ReadScene(Codec codec, BinaryReader r)
     {
         var scene = new Scene { Map = r.ReadInt32() }; byte flags = r.ReadByte();
-        scene.Queue = (flags & 1) != 0; scene.World = (flags & 2) != 0;
+        scene.Queue = (flags & 1) != 0; scene.World = (flags & 2) != 0; scene.Button = (flags & 4) != 0; scene.Again = (flags & 8) != 0;
         scene.Mouse = new Vector3(r.ReadSingle(), 0, r.ReadSingle());
         for (int n = r.ReadUInt16(); n > 0; n--) if (codec.Read(optional: true) is { } one) scene.Selected.Add(one);
         for (int n = r.ReadUInt16(); n > 0; n--) if (codec.Read(optional: true) is WorldObject one) scene.WorldSelected.Add(one);
@@ -453,7 +529,7 @@ internal static class Orders
 
     internal sealed class Scene
     {
-        internal int Map; internal bool Queue, World; internal Vector3 Mouse; internal PlanetTile Tile;
+        internal int Map; /* Again: it belongs to the same click as the order before. */ internal bool Queue, World, Button, Again; internal Vector3 Mouse; internal PlanetTile Tile;
         internal readonly List<object> Selected = new(); internal readonly List<WorldObject> WorldSelected = new();
     }
 
@@ -465,27 +541,39 @@ internal static class Orders
 
     /// <summary>Does what the guest's interface would have done. Whatever is wrong with the message ends here, before anything has changed.</summary>
     /// <param name="reply">Writes what came out, when the guest waits for it.</param>
-    internal static void Do(BinaryReader r, Codec codec, out Action<Codec>? reply, out bool settling)
+    /// <param name="button">The guest pressed a button of what is selected.</param>
+    internal static void Do(BinaryReader r, Codec codec, bool button, byte[] looked, out Action<Codec>? reply, out bool settling)
     {
         int index = r.ReadUInt16(); if (index >= all.Count) throw new Codec.Problem("order " + index);
         var order = all[index]; Last = order.Name; reply = null; 
         // Those whose new value the guest shows already. Its next click counts on from there.
         settling = order.Kind == Kind.Echo || order.Method.DeclaringType == typeof(Pawn_WorkSettings) && order.Method.Name == nameof(Pawn_WorkSettings.SetPriority);
+        // What belongs to this order has to hear of it, even when it cannot be read any more.
+        Conditions.Note(order, Conditions.Fate.Refused);
         var self = codec.Read(); var args = new object?[order.Parameters.Length];
         for (int i = 0; i < args.Length; i++) args[i] = codec.Read();
         var statics = order.Statics.Select(_ => codec.Read()).ToArray();
         if (!order.Method.IsStatic && (self == null || !order.Method.DeclaringType!.IsInstanceOfType(self))) throw new Codec.Problem($"{order.Name} on {self ?? "nothing"}");
         LocalIds.StopReplacing();
-        if (IsGone(self) || args.Any(IsGone)) throw new RemoteHand.Refusal("RimCoop.Changed");
+        bool meant = OnceOnly.Meant(order, self, args.Concat(statics)); var before = Conditions.Before(order);
+        // Two players buy different things for the same price: the thing says what is meant twice, not the price.
+        if (before == Conditions.Fate.Done) meant = false; else if (before != Conditions.Fate.Unknown) { OnceOnly.No(); meant = true; }
+        Conditions.Note(order, meant ? Conditions.Fate.Dropped : Conditions.Fate.Refused);
+        if (!meant && (IsGone(self) || args.Any(IsGone))) throw new RemoteHand.Refusal("RimCoop.Changed");
         // The guest stands still until it hears something.
-        if (order.Kind == Kind.Wait) reply = to => { to.Write(null); to.Out.Write((byte)0); };
+        if (order.Kind == Kind.Wait) reply = answer => { answer.Write(null); answer.Out.Write((byte)0); };
+        if (meant) { if (order.Kind == Kind.Wait) reply = OnceOnly.TwinReply ?? reply; return; }
+        if (button) { bool grouped = OnceOnly.Grouped(order.Method); if (OnceOnly.Usable(order.Method, self) != true) { OnceOnly.Gone++; if (OnceOnly.Repeated || grouped) return; throw new RemoteHand.Refusal("RimCoop.Changed", "a button that is gone"); } }
         DoneByName[order.Name] = DoneByName.GetValueOrDefault(order.Name) + 1;
+        var marks = order.FromMod ? Marks.Before(order.Method) : null; if (order.FromMod) Upkeep.FinishHiveMoves(order);
         for (int i = 0; i < statics.Length; i++) statics[i] = Exchange(order.Statics[i], statics[i]);
         try
         {
-            if (!Specials.StillPossible(order, self, args)) return;
+            if (!Conditions.Hold(order, self, args, Conditions.Read(looked, order)) || !Specials.StillPossible(order, self, args)) return;
+            Conditions.Note(order, Conditions.Fate.Done);
+            var watched = order.FromMod ? Upkeep.BeforeOrder(self) : null;
             object? result = order.Method is MethodInfo method ? Exactly(method, self, args) : null;
-            Specials.Done(order, self, args);
+            Specials.Done(order, self, args); if (order.FromMod) { Upkeep.MoveHiveUnits(order, self); Upkeep.AfterOrder(watched); }
             if (order.Kind == Kind.Wait)
                 reply = to =>
                 {
@@ -494,7 +582,7 @@ internal static class Orders
                 };
         }
         catch (TargetInvocationException e) when (e.InnerException != null) { System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(e.InnerException); }
-        finally { for (int i = 0; i < statics.Length; i++) Exchange(order.Statics[i], statics[i]); }
+        finally { for (int i = 0; i < statics.Length; i++) Exchange(order.Statics[i], statics[i]); Marks.After(marks); }
     }
 
     static readonly Dictionary<MethodInfo, Func<object, object?[], object?>> exact = new();
@@ -538,8 +626,9 @@ internal static class Orders
         int index = r.ReadUInt16(); if (index >= storeFields.Count) throw new Codec.Problem("field " + index);
         var field = storeFields[index]; Last = field.DeclaringType!.Name + "." + field.Name;
         var owner = codec.Read(); var value = codec.Read();
-        if (owner == null || !field.DeclaringType.IsInstanceOfType(owner)) throw new Codec.Problem($"{Last} of {owner ?? "nothing"}");
+        if (owner == null ? !field.IsStatic : !field.DeclaringType.IsInstanceOfType(owner)) throw new Codec.Problem($"{Last} of {owner ?? "nothing"}");
         DoneByName[Last] = DoneByName.GetValueOrDefault(Last) + 1;
-        field.SetValue(owner, value); Specials.Stored(field);
+        if (index < storesOfGame) field.SetValue(owner, value); else Put(field, owner!, value);
+        Specials.Stored(field);
     }
 }

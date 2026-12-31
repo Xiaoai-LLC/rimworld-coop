@@ -20,10 +20,17 @@ namespace RimCoop;
 /// </summary>
 internal sealed class Codec
 {
-    enum Tag : byte { Null, Seen, Number, Text, Enum, Def, Thing, ById, Path, Xml, Type, Delegate, Array, List, Set, Map, Object, Struct, Game, Cell, Collection, BodyPart, Worker, Mark }
+    enum Tag : byte { Null, Seen, Number, Text, Enum, Def, Thing, ById, Path, Xml, Type, Delegate, Array, List, Set, Map, Object, Struct, Game, Cell, Collection, BodyPart, Worker, Mark, Empty }
 
     const int MaxObjects = 4000;
     static readonly Module game = typeof(Thing).Module;
+    /// <summary>The game and the mods that were written for it. Both sides have the same files, in the same order: that is looked at when somebody joins.</summary>
+    static readonly List<Module> modules = new() { game };
+    static readonly Dictionary<Module, int> places = new() { [game] = 0 };
+    internal static void Include(Module module) { if (places.TryAdd(module, modules.Count)) modules.Add(module); }
+    internal static bool Shared(Module module) => places.ContainsKey(module);
+    internal static bool Shared(Type type) => type.Module == game || places.ContainsKey(type.Module);
+    static Module ModuleAt(int place) => place < modules.Count ? modules[place] : throw new Problem("no module " + place);
     static readonly HashSet<string> allowed = new() { "System.Private.CoreLib", "System.Collections", "System.Linq", "System.Core", "mscorlib", typeof(UnityEngine.Vector3).Assembly.GetName().Name! };
 
     /// <summary>The two games disagree, or one of them asked for something that is not allowed.</summary>
@@ -40,6 +47,7 @@ internal sealed class Codec
             var args = type.GetGenericArguments(); w.Write((byte)args.Length); foreach (var arg in args) WriteType(w, arg);
         }
         else if (type.Module == game) { w.Write((byte)0); w.Write(type.MetadataToken); }
+        else if (places.TryGetValue(type.Module, out int place)) { w.Write((byte)4); w.Write((ushort)place); w.Write(type.MetadataToken); }
         else { w.Write((byte)3); w.Write(type.Assembly.GetName().Name!); w.Write(type.FullName!); }
     }
 
@@ -55,6 +63,7 @@ internal sealed class Codec
                 for (int i = 0; i < args.Length; i++) args[i] = ReadType(r, depth + 1);
                 return open.MakeGenericType(args);
             case 2: return ReadType(r, depth + 1).MakeArrayType();
+            case 4: return ModuleAt(r.ReadUInt16()).ResolveType(r.ReadInt32());
             default:
                 string assembly = r.ReadString(), name = r.ReadString();
                 if (!allowed.Contains(assembly)) throw new Problem($"type {name} of {assembly} is not allowed");
@@ -91,7 +100,7 @@ internal sealed class Codec
     internal BinaryWriter Out => w;
 
     /// <summary>Whether the other game has this object too, so that a value can be set on it.</summary>
-    internal static bool CanName(object value) => value is Thing thing ? Known.Has(thing) : value is ILoadReferenceable item && Known.Has(item) || value.GetType().Module == game && value is not (Window or Gizmo) && Paths.Find(value) != null;
+    internal static bool CanName(object value) => value is Thing thing ? Known.Has(thing) : value is ILoadReferenceable item && Known.Has(item) || Shared(value.GetType()) && value is not (Window or Gizmo) && Paths.Find(value) != null;
 
     internal void Write(object? value)
     {
@@ -103,6 +112,10 @@ internal sealed class Codec
         w.Write((byte)Tag.Struct); WriteType(w, type);
         WriteFields(value, type);
     }
+
+    /// <summary>Whether two calls ask for the same, roughly: objects by who they are, values by what they are.</summary>
+    internal static int StableHash(object?[] args)
+    { var sum = new HashCode(); foreach (var one in args) sum.Add(one is null ? 0 : one is ValueType or string ? one.GetHashCode() : one is IEnumerable and not Thing ? 1 : RuntimeHelpers.GetHashCode(one)); return sum.ToHashCode(); }
 
     void WriteNumber(object value)
     {
@@ -125,7 +138,12 @@ internal sealed class Codec
         TypeCode.Decimal => r.ReadDecimal(), var other => throw new Problem("number " + other),
     };
 
-    void WriteFields(object value, Type type) { foreach (var field in Fields(type)) Write(field.GetValue(value)); }
+    /// <summary>Saved objects of mods that hold others, which the other game should find again instead of getting copies.</summary>
+    internal static readonly HashSet<Type> ByFields = new();
+    /// <summary>Fields with a moment on this computer's clock.</summary>
+    internal static readonly HashSet<FieldInfo> Clocks = new();
+
+    void WriteFields(object value, Type type) { foreach (var field in Fields(type)) Write(Clocks.Contains(field) ? (float)field.GetValue(value)! - UnityEngine.Time.realtimeSinceStartup : field.GetValue(value)); }
 
     void WriteReference(object? value)
     {
@@ -147,6 +165,8 @@ internal sealed class Codec
         if (value is Thing thing && Known.Has(thing)) { w.Write((byte)Tag.Thing); w.Write(thing.thingIDNumber); Named.Add(value); return; }
         if (value is ILoadReferenceable item && value is not Thing && Known.Has(item)) { w.Write((byte)Tag.ById); w.Write(item.GetUniqueLoadID()); Named.Add(value); return; }
         if (value is Delegate action) { WriteDelegate(action); return; }
+        // Something to work with, whose contents do not matter.
+        if (IsTool(type)) { w.Write((byte)Tag.Empty); WriteType(w, type); return; }
         if (value is Array array)
         {
             if (array.Rank != 1) throw new Problem("array " + type);
@@ -170,19 +190,14 @@ internal sealed class Codec
             foreach (var one in items) Write(one);
             return;
         }
-        if (type.Module != game) throw new Problem("object " + type);
+        if (!Shared(type)) throw new Problem("object " + type);
         bool plain = type.IsDefined(typeof(CompilerGeneratedAttribute), false) || value is Window or Gizmo or InspectTabBase or FloatMenuOption or DiaNode or DiaOption or RoyalTitlePermitWorker;
         // Made for this order, so there is no use in looking for them.
         bool made = value is Verse.AI.Job or RitualRoleAssignments or PsychicRitualRoleAssignments;
-        if (!plain && !made && Paths.Find(value, Named) is { } path)
-        {
-            w.Write((byte)Tag.Path); Write(path.Root); w.Write((byte)path.Steps.Count);
-            foreach (var step in path.Steps) WriteStep(step);
-            WriteType(w, type); Named.Add(value);
-            return;
-        }
+        if (!plain && !made && DefParts.Find(value) is { } piece) { WritePath(piece, type); return; }
+        if (!plain && !made && Paths.Find(value, Named) is { } path) { WritePath(path, type); Named.Add(value); return; }
         if (!plain && !made) Copied.Add(type.Name);
-        if (value is IExposable saved && value is not Pawn && type.GetConstructor(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic, Type.EmptyTypes) != null && Scribe.mode == LoadSaveMode.Inactive)
+        if (value is IExposable saved && value is not Pawn && !ByFields.Contains(type.IsGenericType ? type.GetGenericTypeDefinition() : type) && type.GetConstructor(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic, Type.EmptyTypes) != null && Scribe.mode == LoadSaveMode.Inactive)
         {
             var xml = Fragment.Save(new[] { saved });
             w.Write((byte)Tag.Xml); w.Write(xml.Length); w.Write(xml);
@@ -194,9 +209,11 @@ internal sealed class Codec
         WriteFields(value, type); depth--;
     }
 
+    static bool IsTool(Type type) => type == typeof(System.Text.StringBuilder) || type == typeof(System.Diagnostics.Stopwatch) || type == typeof(Random);
+
     static Type? Element(Type type)
     {
-        if (type.Module == game && !type.IsDefined(typeof(CompilerGeneratedAttribute), false)) return null;
+        if (Shared(type) && !type.IsDefined(typeof(CompilerGeneratedAttribute), false)) return null;
         var sequence = type.IsGenericType && type.GetGenericTypeDefinition() == typeof(IEnumerable<>) ? type :
             type.GetInterfaces().FirstOrDefault(i => i.IsGenericType && i.GetGenericTypeDefinition() == typeof(IEnumerable<>));
         return sequence?.GetGenericArguments()[0];
@@ -209,10 +226,17 @@ internal sealed class Codec
         foreach (var part in parts)
         {
             var method = part.Method;
-            if (method.Module != game || method.IsGenericMethod) throw new Problem("delegate " + method);
-            WriteType(w, method.DeclaringType!); w.Write(method.MetadataToken);
+            if (method.DeclaringType is not { } home || !places.TryGetValue(method.Module, out int place) || method.IsGenericMethod) throw new Problem("delegate " + method);
+            w.Write((ushort)place); WriteType(w, home); w.Write(method.MetadataToken);
             Write(part.Target);
         }
+    }
+
+    void WritePath(Paths.Way path, Type type)
+    {
+        w.Write((byte)Tag.Path); Write(path.Root); w.Write((byte)path.Steps.Count);
+        foreach (var step in path.Steps) WriteStep(step);
+        WriteType(w, type);
     }
 
     void WriteStep(Paths.Step step)
@@ -283,20 +307,26 @@ internal sealed class Codec
             case Tag.Path:
             {
                 object? at = Read();
-                for (int steps = r.ReadByte(); steps > 0; steps--) at = Follow(at);
+                for (int steps = r.ReadByte(); steps > 0; steps--)
+                {
+                    // Buildings of other mods make their settings when somebody looks at them for the first time, and here that may never have happened.
+                    if (at is IStoreSettingsParent keeper) try { keeper.GetStoreSettings(); } catch (Exception) { }
+                    at = Follow(at);
+                }
                 var type = ReadType(r);
                 if (at?.GetType() != type) throw new RemoteHand.Refusal("RimCoop.Changed", type);
                 Named.Add(at);
                 return Keep(at);
             }
+            case Tag.Empty: { var type = ReadType(r); return Keep(IsTool(type) ? Activator.CreateInstance(type) : throw new Problem("tool " + type)); }
             case Tag.Xml: return Keep(Fragment.LoadCopy(r.ReadBytes(r.ReadInt32())));
             case Tag.Delegate:
             {
                 var type = ReadType(r); Delegate? all = null;
                 for (int parts = r.ReadByte(); parts > 0; parts--)
                 {
-                    var owner = ReadType(r); int token = r.ReadInt32();
-                    var method = (MethodInfo)game.ResolveMethod(token, owner.IsGenericType ? owner.GetGenericArguments() : null, null)!;
+                    var module = ModuleAt(r.ReadUInt16()); var owner = ReadType(r); int token = r.ReadInt32();
+                    var method = (MethodInfo)module.ResolveMethod(token, owner.IsGenericType ? owner.GetGenericArguments() : null, null)!;
                     if (method.DeclaringType!.IsGenericTypeDefinition) method = (MethodInfo)MethodBase.GetMethodFromHandle(method.MethodHandle, owner.TypeHandle)!;
                     var target = Read();
                     all = Delegate.Combine(all, method.IsStatic ? Delegate.CreateDelegate(type, method) : Delegate.CreateDelegate(type, target, method));
@@ -336,9 +366,9 @@ internal sealed class Codec
             }
             case Tag.Object:
             {
-                var type = ReadType(r); if (type.Module != game || type.IsValueType) throw new Problem("object " + type);
+                var type = ReadType(r); if (!Shared(type) || type.IsValueType) throw new Problem("object " + type);
                 var value = RuntimeHelpers.GetUninitializedObject(type); Keep(value);
-                foreach (var field in Fields(type)) field.SetValue(value, Read());
+                foreach (var field in Fields(type)) field.SetValue(value, Clocks.Contains(field) ? (float)Read()! + UnityEngine.Time.realtimeSinceStartup : Read());
                 return value;
             }
             default: throw new Problem("tag " + tag);
@@ -353,9 +383,9 @@ internal sealed class Codec
         {
             case 0:
                 var owner = ReadType(r); var field = owner.Module.ResolveField(r.ReadInt32(), owner.IsGenericType ? owner.GetGenericArguments() : null, null)!;
-                if (from == null || !field.DeclaringType!.IsInstanceOfType(from)) throw new RemoteHand.Refusal("RimCoop.Changed");
+                if (field.IsStatic ? !ReferenceEquals(from, owner) || !Shared(owner) : from == null || !field.DeclaringType!.IsInstanceOfType(from)) throw new RemoteHand.Refusal("RimCoop.Changed");
                 return field.GetValue(from);
-            case 2: { var key = Read()!; return from is IDictionary map && map.Contains(key) ? map[key] : throw new RemoteHand.Refusal("RimCoop.Changed"); }
+            case 2: { var key = Read()!; return from != null && Notes.IsOne(from.GetType()) ? Notes.Of(from, key) ?? throw new RemoteHand.Refusal("RimCoop.Changed") : from is IDictionary map && map.Contains(key) ? map[key] : throw new RemoteHand.Refusal("RimCoop.Changed"); }
             default:
                 int index = r.ReadInt32(); var mark = Read();
                 if (from is not IList list) throw new RemoteHand.Refusal("RimCoop.Changed");
@@ -374,6 +404,89 @@ internal static class Defs
     {
         if (named.TryGetValue(def, out bool known)) return known;
         return named[def] = def.defName != null && ReferenceEquals(GenDefDatabase.GetDefSilentFail(def.GetType(), def.defName), def);
+    }
+}
+
+/// <summary>What a mod has noted about a pawn or a building in a table of its own, outside of the world: found by the table and by whom it is about.</summary>
+internal static class Notes
+{
+    static List<(FieldInfo Table, Type About, Type Note)>? tables;
+    internal static bool IsOne(Type type) => type.IsGenericType && type.GetGenericTypeDefinition() == typeof(ConditionalWeakTable<,>);
+
+    internal static Paths.Way? Find(object target)
+    {
+        if (!Codec.Shared(target.GetType()) || Orders.Mods.Count == 0) return null;
+        tables ??= Orders.Mods.SelectMany(Orders.TypesOf).Where(t => !t.ContainsGenericParameters).SelectMany(t => t.GetFields(BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly))
+            .Where(f => f.FieldType.IsGenericType && f.FieldType.GetGenericArguments() is [{ } key, { IsValueType: false } note] && typeof(ILoadReferenceable).IsAssignableFrom(key) && Codec.Shared(note) && (IsOne(f.FieldType) || typeof(IDictionary).IsAssignableFrom(f.FieldType)))
+            .Select(f => (f, f.FieldType.GetGenericArguments()[0], f.FieldType.GetGenericArguments()[1])).ToList();
+        foreach (var (table, _, note) in tables)
+        {
+            if (!note.IsInstanceOfType(target) || table.GetValue(null) is not IEnumerable all) continue;
+            foreach (var pair in all)
+            {
+                object? key, value;
+                if (pair is DictionaryEntry entry) (key, value) = (entry.Key, entry.Value); else { var type = pair.GetType(); key = type.GetProperty("Key")!.GetValue(pair); value = type.GetProperty("Value")!.GetValue(pair); }
+                if (ReferenceEquals(value, target) && key is ILoadReferenceable about && Known.Has(about)) return new Paths.Way(table.DeclaringType!, new List<Paths.Step> { new(table, 0, null, null), new(null, 0, key, null) });
+            }
+        }
+        return null;
+    }
+
+    /// <summary>These tables are often filled when somebody first asks.</summary>
+    internal static object? Of(object table, object about)
+    {
+        var args = new object?[] { about, null }; var type = table.GetType(); if (!type.GetGenericArguments()[0].IsInstanceOfType(about)) return null;
+        if (type.GetMethod("TryGetValue")!.Invoke(table, args) is true) return args[1];
+        return type.GetGenericArguments()[1].GetConstructor(Type.EmptyTypes) != null ? type.GetMethod("GetOrCreateValue")!.Invoke(table, new[] { about }) : null;
+    }
+}
+
+/// <summary>Pieces of the defs of mods. A menu holds on to "the second product of this machine", and the machine compares it with what its def has.</summary>
+internal static class DefParts
+{
+    static Dictionary<object, (object Parent, Paths.Step Step)>? all;
+
+    /// <summary>It takes about a second, which is better spent while the world is loading than at the first click.</summary>
+    internal static void Prepare() { if (Orders.Mods.Count > 0 && PlayDataLoader.Loaded) all ??= Collect(); }
+
+    internal static Paths.Way? Find(object value)
+    {
+        if (Orders.Mods.Count == 0 || value is Def or Thing or ILoadReferenceable or ThingComp || !PlayDataLoader.Loaded) return null;
+        if (!(all ??= Collect()).TryGetValue(value, out var found)) return null;
+        var steps = new List<Paths.Step>();
+        while (true) { steps.Add(found.Step); if (found.Parent is Def def) { if (!Defs.IsNamed(def)) return null; steps.Reverse(); return new Paths.Way(def, steps); } found = all[found.Parent]; }
+    }
+
+    static bool Skipped(FieldInfo field) => field.IsDefined(typeof(UnsavedAttribute), false) || field.FieldType.IsValueType || field.FieldType == typeof(string) || typeof(UnityEngine.Object).IsAssignableFrom(field.FieldType) || typeof(Delegate).IsAssignableFrom(field.FieldType) || typeof(Type).IsAssignableFrom(field.FieldType) ||
+        field.Name.Contains("cache", StringComparison.OrdinalIgnoreCase) || field.Name.Contains("worker", StringComparison.OrdinalIgnoreCase) || field.Name.StartsWith("tmp", StringComparison.Ordinal);
+
+    static Dictionary<object, (object, Paths.Step)> Collect()
+    {
+        long start = System.Diagnostics.Stopwatch.GetTimestamp(); var found = new Dictionary<object, (object, Paths.Step)>(ReferenceEqualityComparer.Instance); var queue = new Queue<(object Value, int Depth)>();
+        static bool Mine(object? value) => value != null && value.GetType().Module != typeof(Thing).Module && Codec.Shared(value.GetType());
+        void Visit(object parent, object? value, Paths.Step step, int depth)
+        {
+            if (value is null or Def or string or ValueType or Thing or Array { Rank: > 1 } || depth > 7 || !(value is IList || Codec.Shared(value.GetType())) || !found.TryAdd(value, (parent, step))) return;
+            queue.Enqueue((value, depth));
+        }
+        foreach (var type in GenDefDatabase.AllDefTypesWithDatabases())
+            foreach (var def in GenDefDatabase.GetAllDefsInDatabaseForDef(type))
+                foreach (var field in Codec.Fields(def.GetType()))
+                {
+                    if (Skipped(field) || field.GetValue(def) is not { } value) continue;
+                    if (Mine(def) || Mine(value)) { Visit(def, value, new Paths.Step(field, 0, null, null), 1); continue; }
+                    // Of the game's own defs only what mods have hung on them.
+                    if (value is not IList { Count: > 0 } list || field.Name is not ("comps" or "modExtensions")) continue;
+                    for (int i = 0; i < list.Count; i++) if (Mine(list[i])) { found.TryAdd(list, (def, new Paths.Step(field, 0, null, null))); Visit(list, list[i], new Paths.Step(null, i, null, null), 2); }
+                }
+        while (queue.Count > 0)
+        {
+            var (value, depth) = queue.Dequeue();
+            if (value is IList list) { if (list.Count <= 2000) for (int i = 0; i < list.Count; i++) Visit(value, list[i], new Paths.Step(null, i, null, null), depth + 1); continue; }
+            foreach (var field in Codec.Fields(value.GetType())) if (!Skipped(field)) Visit(value, field.GetValue(value), new Paths.Step(field, 0, null, null), depth + 1);
+        }
+        RimCoopMod.Say($"{found.Count} pieces of defs of other mods, {System.Diagnostics.Stopwatch.GetElapsedTime(start).TotalMilliseconds:N0} ms");
+        return found;
     }
 }
 
@@ -441,14 +554,14 @@ internal static class Paths
                     if (value is Delegate action) value = action.Target;
                     if (value is null or string or Def or IEnumerable || !tried.Add(value)) continue;
                     if (IsRoot(value)) { if (Search(value, target) is { } way) return way; }
-                    else if (value.GetType().Module == typeof(Thing).Module && value is not Window) next.Add(value);
+                    else if (Codec.Shared(value.GetType()) && value is not Window) next.Add(value);
                 }
             above = next.Count > 40 ? new List<object>() : next;
         }
         if (OfPawn(target) is { } pawn && Search(pawn, target) is { } inside) return inside;
         foreach (var chosen in (first ?? Array.Empty<object>()).Concat(Find_Selected()).ToList()) if (tried.Add(chosen) && IsRoot(chosen) && Search(chosen, target) is { } way) return way;
         if (Current.Game == null) return null;
-        return Search(Current.Game, target) ?? Search(Current.Game.World, target) ?? Current.Game.Maps.Select(map => Search(map, target)).FirstOrDefault(way => way != null);
+        return Search(Current.Game, target) ?? Search(Current.Game.World, target) ?? Current.Game.Maps.Select(map => Search(map, target)).FirstOrDefault(way => way != null) ?? Notes.Find(target);
     }
 
     static readonly Dictionary<Type, (FieldInfo Part, FieldInfo Inner)[]> inPawns = new();
@@ -457,7 +570,7 @@ internal static class Paths
     {
         var type = target.GetType();
         if (!inPawns.TryGetValue(type, out var places))
-            inPawns[type] = places = Codec.Fields(typeof(Pawn)).Where(f => f.FieldType.IsClass && f.FieldType.Module == typeof(Thing).Module && !typeof(Thing).IsAssignableFrom(f.FieldType) && !typeof(Def).IsAssignableFrom(f.FieldType))
+            inPawns[type] = places = Codec.Fields(typeof(Pawn)).Where(f => f.FieldType.IsClass && Codec.Shared(f.FieldType) && !typeof(Thing).IsAssignableFrom(f.FieldType) && !typeof(Def).IsAssignableFrom(f.FieldType))
                 .SelectMany(part => Codec.Fields(part.FieldType).Where(f => f.FieldType == type).Select(f => (part, f))).ToArray();
         if (places.Length == 0 || Current.Game == null) return null;
         foreach (var pawn in Current.Game.Maps.SelectMany(m => m.mapPawns.AllPawns).Concat(Verse.Find.WorldObjects.Caravans.SelectMany(c => c.PawnsListForReading)))
@@ -500,7 +613,7 @@ internal static class Paths
                 for (int i = 0; i < list.Count; i++) if (Visit(list[i], new Step(null, i, null, MarkOf(list[i], list))) is { } way) return way;
                 continue;
             }
-            if (value.GetType().Module != typeof(Thing).Module) continue;
+            if (!Codec.Shared(value.GetType())) continue;
             foreach (var field in links(value.GetType())) if (Visit(field.GetValue(value), new Step(field, 0, null, null)) is { } way) return way;
         }
         return null;

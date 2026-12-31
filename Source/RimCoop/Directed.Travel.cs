@@ -151,11 +151,15 @@ internal static partial class Directed
         Setup("noble on the road", () =>
         {
             if (Faction.OfEmpire.HostileTo(Faction.OfPlayer)) Faction.OfEmpire.SetRelationDirect(Faction.OfPlayer, FactionRelationKind.Neutral, canSendHostilityLetter: false);
-            var noble = Mark(Colonist(), "t noble");
-            noble.royalty.SetTitle(Faction.OfEmpire, DefDatabase<RoyalTitleDef>.GetNamed("Knight"), grantRewards: false, sendLetter: false);
-            noble.royalty.SetFavor(Faction.OfEmpire, 40, notifyOnFavorChanged: false);
-            foreach (var permit in new[] { "SteelDrop", "CallTransportShuttle" }) noble.royalty.AddPermit(DefDatabase<RoyalTitlePermitDef>.GetNamed(permit), Faction.OfEmpire);
-            TravelCaravan(Tile(2), noble);
+            Pawn Noble(string mark)
+            {
+                var noble = Mark(Colonist(), mark);
+                noble.royalty.SetTitle(Faction.OfEmpire, DefDatabase<RoyalTitleDef>.GetNamed("Knight"), grantRewards: false, sendLetter: false);
+                noble.royalty.SetFavor(Faction.OfEmpire, 40, notifyOnFavorChanged: false);
+                foreach (var permit in new[] { "SteelDrop", "CallTransportShuttle" }) noble.royalty.AddPermit(DefDatabase<RoyalTitlePermitDef>.GetNamed(permit), Faction.OfEmpire);
+                return noble;
+            }
+            TravelCaravan(Tile(2), Noble("t noble"), Noble("t other noble"));
         });
         Setup("camp", () =>
         {
@@ -224,6 +228,9 @@ internal static partial class Directed
         slider.Close(); slider.confirmAction(slider.curValue);
     }
 
+    /// <summary>What the button of the first noble says.</summary>
+    static string TravelHelp(string permit) => DefDatabase<RoyalTitlePermitDef>.GetNamed(permit).LabelCap + " (" + Marked<Pawn>("t noble").LabelShort + ")";
+    static int TravelIron => CaravanInventoryUtility.AllInventoryItems(TravelCaravanOf("t noble")).Where(t => t.def == ThingDefOf.Steel).Sum(t => t.stackCount);
     static Caravan TravelCaravanOf(string mark) => Marked<Pawn>(mark).GetCaravan() ?? throw new Exception(mark + " is in no caravan");
     static bool TravelLeft(int caravan) => !Find.WorldObjects.Caravans.Exists(c => c.ID == caravan);
     static bool TravelGone(string mark) => !Everything().Any(t => t.Spawned && (t.questTags?.Contains("coop:" + mark) ?? false));
@@ -391,12 +398,17 @@ internal static partial class Directed
             () => !Find.WorldObjects.SettlementAt(TravelCaravanOf("t trader").Tile).GetComponent<TradeRequestComp>().ActiveRequest, 15);
         yield return new("RimWorld.RoyalTitlePermitWorker_DropResources::CallResourcesToCaravan", () =>
         {
-            Click(TravelCaravanOf("t noble"), DefDatabase<RoyalTitlePermitDef>.GetNamed("SteelDrop").LabelCap); if (TravelAsked) Confirm();
-        }, () => CaravanInventoryUtility.AllInventoryItems(TravelCaravanOf("t noble")).Exists(t => t.def == ThingDefOf.Steel), 15);
+            Click(TravelCaravanOf("t noble"), TravelHelp("SteelDrop")); if (TravelAsked) Confirm();
+        }, () => TravelIron > 0, 15);
+        // Both hold the permit, and only the other one's is still free. The one who asks pays, and the other keeps it.
+        yield return new("RimWorld.RoyalTitlePermitWorker_DropResources::CallResourcesToCaravan", () =>
+        {
+            before = TravelIron; Click(TravelCaravanOf("t noble"), TravelHelp("SteelDrop")); if (TravelAsked) Confirm();
+        }, () => TravelIron > before && Marked<Pawn>("t noble").royalty.GetFavor(Faction.OfEmpire) < 40 && Marked<Pawn>("t other noble").royalty.GetPermit(DefDatabase<RoyalTitlePermitDef>.GetNamed("SteelDrop"), Faction.OfEmpire).LastUsedTick < 0, 15);
         yield return new("RimWorld.RoyalTitlePermitWorker_CallShuttle+<>c__DisplayClass10_0::<CallShuttleToCaravan>g__Launch|0", () =>
         {
             var caravan = TravelCaravanOf("t noble"); was = caravan.ID;
-            Click(caravan, DefDatabase<RoyalTitlePermitDef>.GetNamed("CallTransportShuttle").LabelCap); TravelAim(TravelFree(caravan.Tile, 5));
+            Click(caravan, TravelHelp("CallTransportShuttle")); TravelAim(TravelFree(caravan.Tile, 5));
         }, () => TravelLeft(was), 15);
 
         // ---- last, because the guest would load the game again if the camp were left by everyone

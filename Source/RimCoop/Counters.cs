@@ -15,7 +15,7 @@ internal static class Counters
     {
         ["rotProg"] = 15000, ["lastFriendlyTouchTick"] = 2500, ["updateCounter"] = 2500, ["fuel"] = 0.5, ["storedPower"] = 10, ["progress"] = 0.02, ["liquifiedNutrition"] = 0.25, ["fireSize"] = 0.1,
     };
-    const int Longest = 40;
+    const int Longest = 64;
 
     /// <param name="salt">So that a whole harvest does not take its steps in the same moment.</param>
     internal static int Hash(ReadOnlySpan<byte> xml, int salt)

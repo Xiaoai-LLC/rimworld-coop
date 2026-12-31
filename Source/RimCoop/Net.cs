@@ -39,6 +39,7 @@ internal enum Msg : byte
     Pointers = 23,  // host -> client: where everybody's mouse is
     WorldPart = 24, // host -> client: a slice of the packed save file that Snapshot has announced
     Stream = 25,    // host -> client: any other message, packed together with those before it
+    Again = 26,     // client -> host: what to send once more, because it names what had not come yet
 }
 
 /// <summary>
@@ -48,7 +49,7 @@ internal enum Msg : byte
 /// </summary>
 internal sealed class Net : IDisposable
 {
-    internal const int Protocol = 7;
+    internal const int Protocol = 8;
     /// <summary>With the host. Everybody needs a colour that can be told from the others.</summary>
     internal const int MaxPlayers = 8;
     const string Key = "rimcoop";
@@ -113,7 +114,7 @@ internal sealed class Net : IDisposable
     }
 
     /// <summary>For tests: what arrives waits for so many milliseconds, as if the players were far apart.</summary>
-    static readonly double Lag = Verse.GenCommandLine.TryGetCommandLineArg("cooplag", out var ms) ? double.Parse(ms, System.Globalization.CultureInfo.InvariantCulture) : 0;
+    internal static readonly double Lag = Verse.GenCommandLine.TryGetCommandLineArg("cooplag", out var ms) ? double.Parse(ms, System.Globalization.CultureInfo.InvariantCulture) : 0;
     readonly Queue<(long Arrived, NetPeer Peer, byte[] Bytes)> late = new();
     void Deliver(bool everything = false)
     {

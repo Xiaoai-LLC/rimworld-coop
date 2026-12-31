@@ -21,6 +21,8 @@ internal static class ZoneSync
     /// <summary>Sends these once more, although nothing has changed.</summary>
     internal static void Again(IEnumerable<object> named) { foreach (var zone in named.OfType<Zone>()) if (sent.ContainsKey(zone.ID)) sent[zone.ID] = 0; }
 
+    internal static void Again(int id) { if (sent.ContainsKey(id)) sent[id] = 0; }
+
     /// <summary>The same, once the player's hand rests.</summary>
     internal static void Settle(IEnumerable<object> named) { foreach (var zone in named.OfType<Zone>()) resting[zone.ID] = Stopwatch.GetTimestamp() + (long)(0.4 * Stopwatch.Frequency); Again(named); }
 
@@ -94,6 +96,7 @@ internal static class ZoneSync
                 }
             }
         });
+        LateNames.Came(loaded.OfType<Zone>().ToList());
         foreach (var zone in loaded.OfType<Zone>())
         {
             // A new one only knows what grows there when somebody asks, and the text about it does not ask.

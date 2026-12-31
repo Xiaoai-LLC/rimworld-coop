@@ -27,10 +27,12 @@ internal static class Intents
         void All(BinaryWriter w) { if (act is Act.Designate or Act.Call or Act.Store) LocalIds.WriteMade(w); write(w); }
         if (!Twice) { Session.Send(Msg.Intent, w => { w.Write(Asked); w.Write((byte)act); All(w); }); return; }
         var body = new System.IO.MemoryStream(); using (var w = new BinaryWriter(body, System.Text.Encoding.UTF8, leaveOpen: true)) All(w);
-        for (int i = 0; i < 2; i++) Session.Send(Msg.Intent, w => { w.Write(Asked); w.Write((byte)act); w.Write(body.ToArray()); });
+        for (int i = 0; i < 2; i++) Session.Send(Msg.Intent, w => { w.Write(Asked + (Double && i == 0 ? 1 << 30 : 0)); w.Write((byte)act); w.Write(body.ToArray()); });
     }
+    /// <summary>For the test (-coopdouble): every order comes twice, as if the player had clicked twice before the answer to the first came.</summary>
+    static readonly bool Double = GenCommandLine.CommandLineArgPassed("coopdouble");
     /// <summary>For the test (-cooptwice): every order comes twice, as if two players had clicked the same thing at the same moment.</summary>
-    internal static readonly bool Twice = GenCommandLine.CommandLineArgPassed("cooptwice");
+    internal static readonly bool Twice = Double || GenCommandLine.CommandLineArgPassed("cooptwice");
 
     internal static bool Queueing => Event.current != null && KeyBindingDefOf.QueueOrder.IsDownEvent;
 
@@ -88,6 +90,7 @@ internal static class Intents
     internal static void Hold()
     {
         bool now = Find.WindowStack.WindowsForcePause || Find.TilePicker.Active;
+        if (now && !Holding && AutoTest.Active && !Fuzz.On) RimCoopMod.Say("stops the time for all: " + string.Join(", ", Find.WindowStack.Windows.Where(w => w.forcePause).Select(w => w.GetType().Name)));
         if (now != Holding) { Holding = now; Ask(Act.Hold, w => w.Write(now)); }
         // What the player looks at is kept fresher than the rest.
         int seen = Find.Selector.SingleSelectedThing?.thingIDNumber ?? 0;
@@ -105,6 +108,8 @@ internal static class RemoteHand
     internal static bool Active { get; private set; }
     /// <summary>Who has given the order that is being carried out.</summary>
     internal static Guest? Who { get; private set; }
+    /// <summary>The number that this order has there.</summary>
+    internal static int Number;
     internal static bool Queue { get; private set; }
     internal static Vector3 Click { get; private set; }
     /// <summary>A window or a target to pick would open on the host's screen, where the guest cannot use it.</summary>
@@ -130,7 +135,7 @@ internal static class RemoteHand
         readonly Selector selector = Find.MapUI.selector; readonly DesignatorManager designators = Find.MapUI.designatorManager;
         readonly List<WorldObject> world = Find.WorldSelector.selected.ToList(); readonly PlanetTile tile = Find.WorldSelector.selectedTile; readonly PlanetLayer layer = Find.WorldSelector.selectedLayer;
         readonly Map? map = Find.CurrentMap; readonly Area area = Designator_AreaAllowed.selectedArea; readonly WorldRenderMode view = Find.World.renderer.wantedMode;
-        readonly bool cutscene = WorldComponent_GravshipController.CutsceneInProgress;
+        readonly bool cutscene = WorldComponent_GravshipController.CutsceneInProgress; readonly object?[] switches = Upkeep.Act();
 
         internal OwnScreen()
         {
@@ -139,7 +144,7 @@ internal static class RemoteHand
 
         internal void Restore()
         {
-            if (Current.Game == null) return;
+            Upkeep.ActNoMore(switches); if (Current.Game == null) return;
             Find.MapUI.selector = selector; Find.MapUI.designatorManager = designators;
             Find.WorldSelector.selected.Clear(); Find.WorldSelector.selected.AddRange(world.Where(o => o.Spawned)); Find.WorldSelector.selectedTile = tile; Find.WorldSelector.selectedLayer = layer;
             var stage = !cutscene && WorldComponent_GravshipController.CutsceneInProgress ? Find.CurrentMap : null;
@@ -189,14 +194,15 @@ internal static class RemoteHand
             {
                 LocalIds.StartReplacing(r);
                 using var body = Orders.ReadBody(r); var codec = new Codec(body);
-                var scene = Orders.ReadScene(codec, body);
+                var scene = Orders.ReadScene(codec, body); var looked = act == Act.Call ? body.ReadBytes(body.ReadUInt16()) : Array.Empty<byte>();
                 if (Find.Maps.Find(m => m.uniqueID == scene.Map) is { } map) Show(map);
                 Find.World.renderer.wantedMode = scene.World ? WorldRenderMode.Planet : WorldRenderMode.None;
                 Queue = scene.Queue; Click = scene.Mouse;
+                OnceOnly.Clicked(scene.Again);
                 Find.Selector.selected.AddRange(scene.Selected); Find.WorldSelector.selected.AddRange(scene.WorldSelected); Find.WorldSelector.selectedTile = scene.Tile;
                 try
                 {
-                    if (act == Act.Call) { Orders.Do(body, codec, out reply, out bool settling); Settling = settling; }
+                    if (act == Act.Call) { Orders.Do(body, codec, scene.Button, looked, out reply, out bool settling); Settling = settling; OnceOnly.Carried(reply); }
                     else if (act == Act.Store) { Orders.Set(body, codec); Settling = true; }
                     else Designate(body, codec);
                 }
@@ -207,7 +213,7 @@ internal static class RemoteHand
             else Do(act, r);
             if (WantedScreen) problem = "RimCoop.NotYet";
         }
-        catch (Refusal refusal) { problem = refusal.Message; detail = refusal.Detail; }
+        catch (Refusal refusal) { problem = refusal.Message; detail = refusal.Detail; if (act == Act.Call) OnceOnly.No(); }
         catch (Codec.Problem wrong) { RimCoopMod.Complain($"guest action {act} cannot be read: {wrong.Message}"); problem = "RimCoop.NotYet"; }
         catch (Exception e) { RimCoopMod.Complain($"guest action {act} {Orders.Last} failed: {e}"); problem = "RimCoop.WhyError"; }
         finally { Active = false; Who = null; LocalIds.StopReplacing(); screen.Restore(); }
@@ -226,7 +232,8 @@ internal static class RemoteHand
                 // Through the same door as the host's own key, which remembers how fast it was before.
                 if (speed == Resume) { if (ticks.CurTimeSpeed == TimeSpeed.Paused) ticks.TogglePaused(); }
                 else if (speed == (byte)TimeSpeed.Paused) { if (ticks.CurTimeSpeed != TimeSpeed.Paused) ticks.TogglePaused(); }
-                else ticks.CurTimeSpeed = (TimeSpeed)Math.Min(speed, (byte)TimeSpeed.Superfast);
+                // The fourth speed is only for those who develop, unless a mod has a button for it.
+                else ticks.CurTimeSpeed = (TimeSpeed)Math.Min(speed, (byte)(Prefs.DevMode || ModHelp.FourSpeeds ? TimeSpeed.Ultrafast : TimeSpeed.Superfast));
                 break;
             case Act.Look: Who!.Focus = r.ReadInt32(); break;
             case Act.Draft:

@@ -45,6 +45,8 @@ internal static class Show
     static void Ore(Map map, List<IntVec3> cells, List<int> kinds, List<int> counts)
     { for (int i = 0; i < cells.Count; i++) map.deepResourceGrid.SetAt(cells[i], DefDatabase<ThingDef>.GetByShortHash((ushort)kinds[i]), counts[i]); }
 
+    static void Attacked(IntVec3 at, int map) => Upkeep.Warn(at, map);
+    static void OfMod(string method, object? self, object? a, object? b, object? c, object? d) => Upkeep.Shown.Run(method, self, new[] { a, b, c, d });
     static void Notice(string key) => Messages.Message(key.Translate(), MessageTypeDefOf.NeutralEvent, historical: false);
     static void NoticeOf(string key, string name) => Messages.Message(key.Translate(name), MessageTypeDefOf.NeutralEvent, historical: false);
     static void GoodsChanged() => Commands.RenewTrade();
@@ -158,7 +160,7 @@ internal static class SharedDialogs
         // Another player was faster, or this is the second click on the same button.
         if (!Find.WindowStack.windows.Contains(one.Window) || !ReferenceEquals(PageOf(one.Window), one.Page)) return;
         // The host is still trading with those that this is about, in the window that it opened from here.
-        var all = Find.WindowStack.windows; if (all.FindIndex(w => w is Dialog_Trade) > all.IndexOf(one.Window)) throw new RemoteHand.Refusal("RimCoop.Changed");
+        var all = Find.WindowStack.windows; if (all.FindIndex(w => w is Dialog_Trade || w == ModHelp.TradeWindow()) > all.IndexOf(one.Window)) throw new RemoteHand.Refusal("RimCoop.Changed");
         if (one.Window is Dialog_NodeTree tree)
         {
             if (option < 0 || option >= tree.curNode.options.Count || tree.curNode.options[option] is not { disabled: false } chosen || IsLeaving(chosen.text ?? "")) return;
@@ -213,6 +215,7 @@ internal static class SharedDialogs
         static void Postfix(Window __0, bool __runOriginal)
         {
             if (!__runOriginal || Session.IsReplica) return;
+            if (Session.Stage == Stage.HostPlaying) Upkeep.Announce(__0);
             bool forAll = IsForAll(__0);
             // The ship asks for its name while it is drawn, and not in a tick.
             if (!forAll && __0 is not Dialog_NamePlayerGravship && (!Screens.Ticking || RemoteHand.Active)) return;
@@ -245,7 +248,7 @@ internal static class RemoteOpen
     internal static void Reset() { marked.Clear(); marks = 0; Current = null; Who = null; shaded = false; Countdowns.Running = false; }
     internal static void Mark(object? what) { if (what == null || RemoteHand.Who is not { } who) return; marked.AddOrUpdate(what, who); marks++; }
     /// <summary>When the one who ordered it has left the game, the window opens on the host's screen.</summary>
-    static Guest? OrderedBy(object? what) => marks > 0 && what != null && Session.Stage == Stage.HostPlaying && marked.TryGetValue(what, out var who) && Session.IsHere(who) ? who : null;
+    internal static Guest? OrderedBy(object? what) => marks > 0 && what != null && Session.Stage == Stage.HostPlaying && marked.TryGetValue(what, out var who) && Session.IsHere(who) ? who : null;
 
     static void Begin(object? what, out (object?, Guest?) before, bool always = false)
     {

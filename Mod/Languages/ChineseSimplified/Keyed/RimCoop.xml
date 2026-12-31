@@ -22,7 +22,7 @@
   <RimCoop.WhyLost>连接断开</RimCoop.WhyLost>
   <RimCoop.WhyHostLeft>主机已离开</RimCoop.WhyHostLeft>
   <RimCoop.WhyVersion>你和主机的联机模组版本不同</RimCoop.WhyVersion>
-  <RimCoop.WhyMods>你和主机的游戏版本、DLC 或模组不同</RimCoop.WhyMods>
+  <RimCoop.WhyMods>你和主机的模组或 DLC 不同</RimCoop.WhyMods>
   <RimCoop.WhyError>模组出错（详见日志）</RimCoop.WhyError>
   <RimCoop.NoPawn>那个小人已经不在这里了。</RimCoop.NoPawn>
   <RimCoop.NoDraft>那个小人不能被征召。</RimCoop.NoDraft>
@@ -48,4 +48,18 @@
   <RimCoop.JumpTo>点击跳到这位玩家正在看的地方</RimCoop.JumpTo>
   <RimCoop.Name>你的名字</RimCoop.Name>
   <RimCoop.PlayerNumber>玩家 {0}</RimCoop.PlayerNumber>
+  <RimCoop.WhyGame>你和主机的游戏版本不同</RimCoop.WhyGame>
+  <RimCoop.WhyDefs>你和主机的模组相同，但有模组的设置让游戏内容变得不一样了。请把会增减物品、建筑或事件的模组设置改成和主机一样，再重启游戏</RimCoop.WhyDefs>
+  <RimCoop.ModsDiffer>你和主机的模组不同</RimCoop.ModsDiffer>
+  <RimCoop.ModsDifferHint>联机时所有人要用同样的模组和顺序。请先补齐或更新下面这些，再重新加入。</RimCoop.ModsDifferHint>
+  <RimCoop.ModsDifferSwitch>联机时所有人要用同样的模组和顺序。主机用的模组你都装了，可以直接换成和主机一样。</RimCoop.ModsDifferSwitch>
+  <RimCoop.ModsSwitch>换成主机的模组并重启游戏</RimCoop.ModsSwitch>
+  <RimCoop.ModsSwitchSure>这会把你启用的模组列表改成和主机一样，然后重启游戏。你现在的列表不会另外保存。继续吗？</RimCoop.ModsSwitchSure>
+  <RimCoop.ModMissing>没有安装：{0}</RimCoop.ModMissing>
+  <RimCoop.ModOff>装了但没有启用：{0}</RimCoop.ModOff>
+  <RimCoop.ModVersion>版本不同：{0}</RimCoop.ModVersion>
+  <RimCoop.ModExtra>主机没有用：{0}</RimCoop.ModExtra>
+  <RimCoop.ModOrder>模组都一样，只是加载顺序不同。</RimCoop.ModOrder>
+  <RimCoop.OtherMultiplayer>你启用了另一个联机模组“{0}”。两个联机模组不能同时使用，请先关掉其中一个。</RimCoop.OtherMultiplayer>
+  <RimCoop.HostOnly>这个功能只有主机能用。</RimCoop.HostOnly>
 </LanguageData>

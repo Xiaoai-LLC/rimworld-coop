@@ -127,22 +127,23 @@ internal static class Screens
 
     internal static int Shown;
 
-    static readonly List<byte[]> inbox = new();
+    static readonly List<(byte[] Body, long Since)> inbox = new();
 
     /// <summary>Opening a window can ask the host for more, which is not possible in the middle of its messages.</summary>
-    internal static void Hear(BinaryReader r) => inbox.Add(r.ReadBytes((int)(r.BaseStream.Length - r.BaseStream.Position)));
+    internal static void Hear(BinaryReader r) => inbox.Add((r.ReadBytes((int)(r.BaseStream.Length - r.BaseStream.Position)), Stopwatch.GetTimestamp()));
 
     internal static void Show()
     {
         if (inbox.Count == 0 || LongEventHandler.AnyEventNowOrWaiting) return;
         var all = inbox.ToList(); inbox.Clear();
-        foreach (var body in all)
+        for (int i = 0; i < all.Count; i++)
         {
-            bool applying = Orders.Applying, before = Orders.Interface;
+            var (body, since) = all[i]; bool applying = Orders.Applying, before = Orders.Interface;
             // What a window does when it opens is the interface at work, so changes it makes go to the host.
             Orders.Applying = false; Orders.Interface = true;
             try { using var r = new BinaryReader(new MemoryStream(body, writable: false)); Apply(r); }
-            catch (RemoteHand.Refusal) { }
+            // It names something that has not come yet, or that is gone. The others wait as well: one of them may close what this one opens.
+            catch (RemoteHand.Refusal) { if (Stopwatch.GetElapsedTime(since).TotalSeconds < 3) { inbox.InsertRange(0, all.Skip(i)); return; } }
             catch (Exception e) { RimCoopMod.Complain("could not show what the host sent: " + e); }
             finally { Orders.Applying = applying; Orders.Interface = before; }
         }

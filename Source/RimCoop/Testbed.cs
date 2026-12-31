@@ -33,6 +33,7 @@ internal static class Testbed
             foreach (var project in DefDatabase<ResearchProjectDef>.AllDefs.Where(p => p.baseCost > 0 && p.techLevel < TechLevel.Ultra || p.knowledgeCost > 0 && p.defName.GetHashCode() % 3 != 0))
                 Try("research", () => Find.ResearchManager.FinishProject(project, doCompletionDialog: false, doCompletionLetter: false));
             Try("colony", () => Autotests_ColonyMaker.MakeColony(ColonyMakerFlag.ConduitGrid, ColonyMakerFlag.PowerPlants, ColonyMakerFlag.Batteries, ColonyMakerFlag.WorkTables, ColonyMakerFlag.AllBuildings, ColonyMakerFlag.AllItems, ColonyMakerFlag.ColonistsMany, ColonyMakerFlag.ColonistsInjured, ColonyMakerFlag.Beds, ColonyMakerFlag.Stockpiles));
+            Try("modded", Modded);
             Try("field", Field);
             Try("people", People);
             Try("others", Others);
@@ -42,6 +43,47 @@ internal static class Testbed
         }
         finally { Rand.PopState(); }
         RimCoopMod.Say($"rich colony: {map.listerThings.AllThings.Count} things, {map.listerThings.AllThings.Select(t => t.def).Distinct().Count()} kinds, {map.mapPawns.AllPawnsSpawnedCount} pawns, {Find.QuestManager.QuestsListForReading.Count} quests, {Find.LetterStack.LettersListForReading.Count} letters, {Find.WorldObjects.Caravans.Count} caravans{(failed.Count > 0 ? "; not made: " + string.Join("; ", failed) : "")}");
+    }
+
+    /// <summary>These cannot stand alone: they would have to carry somebody, or make creatures without end.</summary>
+    static readonly System.Text.RegularExpressions.Regex unfit = new("HiveMound$|^Milian_Fortress|^PLAMilira_BladeUnitShield");
+    /// <summary>One of each building and creature that has a part from another mod. The game's own colony leaves most of them out.</summary>
+    static void Modded()
+    {
+        bool Odd(ThingDef def) => def.thingClass != null && Orders.Mods.Contains(def.thingClass.Assembly) || def.comps.Exists(c => c.compClass != null && Orders.Mods.Contains(c.compClass.Assembly));
+        var present = map.listerThings.AllThings.Select(t => t.def).ToHashSet(); if (Orders.Mods.Count == 0) return;
+        var wanted = DefDatabase<ThingDef>.AllDefsListForReading.Where(d => d.category == ThingCategory.Building && !d.IsFrame && !d.IsBlueprint && !d.mineable && !unfit.IsMatch(d.defName) && Odd(d) && !present.Contains(d)).OrderByDescending(d => d.Size.z).ThenBy(d => d.defName, StringComparer.Ordinal).ToList();
+        var taken = new List<IntVec3>(); int placed = 0; long start = System.Diagnostics.Stopwatch.GetTimestamp(), slowest = 0; string slow = "";
+        // In rows from the lower left corner on, around what is already built.
+        int x = 14, z = 14, high = 0;
+        RimCoopMod.Say($"rich colony: {wanted.Count} buildings of other mods to place");
+        foreach (var def in wanted)
+            Try("building " + def.defName, () =>
+            {
+                long began = System.Diagnostics.Stopwatch.GetTimestamp(); CellRect place;
+                for (; ; x++)
+                {
+                    if (x + def.Size.x + 1 > map.Size.x - 14) { x = 14; z += high; high = 0; }
+                    high = Math.Max(high, def.Size.z + 1); if (z + def.Size.z + 1 > map.Size.z - 14) throw new Exception("no room");
+                    place = new CellRect(x, z, def.Size.x + 1, def.Size.z + 1);
+                    if (place.Cells.All(p => map.edificeGrid[p] is null or { def.building.isNaturalRock: true })) break;
+                }
+                RimCoopMod.Say($"rich colony: {def.defName} at {x} {z}"); x += def.Size.x + 1; var spot = place.Cells.First(c => { var own = GenAdj.OccupiedRect(c, Rot4.North, def.Size); return own.minX == place.minX && own.minZ == place.minZ; });
+                foreach (var cell in place)
+                {
+                    foreach (var thing in cell.GetThingList(map).ToList()) if (thing.def.destroyable && thing is not Pawn) thing.Destroy();
+                    map.terrainGrid.SetTerrain(cell, TerrainDefOf.Concrete); map.roofGrid.SetRoof(cell, null); map.fogGrid.Unfog(cell); taken.Add(cell);
+                    GenSpawn.Spawn(ThingDefOf.PowerConduit, cell, map).SetFactionDirect(Faction.OfPlayer);
+                }
+                var made = ThingMaker.MakeThing(def, def.MadeFromStuff ? GenStuff.DefaultStuffFor(def) : null); if (def.CanHaveFaction) made.SetFactionDirect(Faction.OfPlayer);
+                GenSpawn.Spawn(made, spot, map, Rot4.North); placed++; if (made.TryGetComp<CompRefuelable>() is { } fuel) fuel.Refuel(fuel.Props.fuelCapacity / 2);
+                long took = System.Diagnostics.Stopwatch.GetTimestamp() - began; if (took > slowest) (slowest, slow) = (took, def.defName);
+            });
+        for (int i = 0; i < 20; i++) Try("power", () => { var cell = taken.Where(c => map.edificeGrid[c] == null).RandomElement(); var source = ThingMaker.MakeThing(ThingDef.Named("VanometricPowerCell")); source.SetFactionDirect(Faction.OfPlayer); GenSpawn.Spawn(source, cell, map); });
+        int born = 0; var races = new HashSet<ThingDef>();
+        foreach (var kind in DefDatabase<PawnKindDef>.AllDefsListForReading.Where(k => k.race != null && Odd(k.race) && k.modContentPack is { IsOfficialMod: false }).OrderBy(k => k.defName, StringComparer.Ordinal))
+            if (races.Count < 70 && races.Add(kind.race)) Try("creature " + kind.defName, () => { Put(PawnGenerator.GeneratePawn(new PawnGenerationRequest(kind, Faction.OfPlayer, forceGenerateNewPawn: true))); born++; });
+        RimCoopMod.Say($"rich colony: {placed} of {wanted.Count} buildings and {born} of {races.Count} creatures of other mods, {System.Diagnostics.Stopwatch.GetElapsedTime(start).TotalSeconds:N1} s, slowest {slow} {slowest / (double)System.Diagnostics.Stopwatch.Frequency:N2} s");
     }
 
     static void Field()

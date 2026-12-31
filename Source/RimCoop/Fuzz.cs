@@ -81,7 +81,7 @@ internal static class Fuzz
 
     static bool pass, collecting, fired, holding; static int count, target = -1; static string mode = "up", context = "";
     static readonly List<(string? Sig, Window? In, Vector2? At)> seen = new(); static Vector2? spot;
-    static LocalTargetInfo? aim; static GlobalTargetInfo? far; static string last = "";
+    static LocalTargetInfo? aim; static GlobalTargetInfo? far; static string last = ""; internal static string Last => last;
 
     static readonly FieldInfo lastWindows = AccessTools.Field(typeof(GUI), "_lastWindows"); static readonly MethodInfo runWindow = AccessTools.Method(typeof(GUI), "RunPendingWindow");
 

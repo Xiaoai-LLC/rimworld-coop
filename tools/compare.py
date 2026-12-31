@@ -36,6 +36,7 @@ for name in host.keys() & guest.keys():
         examples.setdefault(field, f'{name}: host {x!r:.60}, guest {y!r:.60}')
 print(f'compared {len(host)} objects field by field: {len(bad)} differ, {len(host.keys() - guest.keys())} missing, {len(guest.keys() - host.keys())} extra; '
       f'plant growth off by at most {growth:.3f}; standard values filled in {filled}; references to groups or the combat log missing {gaps}')
+if host.keys() ^ guest.keys(): print('  only at the host:', ', '.join(sorted(host.keys() - guest.keys())[:12]), ' only at the guest:', ', '.join(sorted(guest.keys() - host.keys())[:12]))
 for field, count in kinds.most_common(14): print(f'  {count:5} {field}  {examples[field]}')
 
 def parts(path):

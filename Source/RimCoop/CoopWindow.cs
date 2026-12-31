@@ -53,7 +53,8 @@ internal sealed class CoopWindow : Window
         var list = new Listing_Standard(); list.Begin(inRect);
         Text.Font = GameFont.Medium; list.Label("RimCoop.Menu".Translate()); Text.Font = GameFont.Small;
         list.Label(Status); list.GapLine();
-        if (Session.Stage != Stage.Off)
+        if (Session.Stage == Stage.Off && ModCheck.Other is { } other) { GUI.color = ColorLibrary.RedReadable; list.Label("RimCoop.OtherMultiplayer".Translate(other)); GUI.color = Color.white; }
+        else if (Session.Stage != Stage.Off)
         {
             if (Session.Stage is Stage.HostWaiting or Stage.HostPlaying) list.Label("RimCoop.LocalAddresses".Translate(addresses + "  :" + settings.Port));
             if (Session.Players.Count > 0) ListPlayers(list);
@@ -89,7 +90,7 @@ internal sealed class CoopWindow : Window
     /// <summary>The key that confirms does what the button does, and does not only close the window.</summary>
     public override void OnAcceptKeyPressed()
     {
-        if (Session.Stage != Stage.Off) { base.OnAcceptKeyPressed(); return; }
+        if (Session.Stage != Stage.Off || ModCheck.Other != null) { base.OnAcceptKeyPressed(); return; }
         Event.current.Use(); if (Current.ProgramState == ProgramState.Playing) Host(RimCoopMod.Settings); else Join(RimCoopMod.Settings);
     }
 

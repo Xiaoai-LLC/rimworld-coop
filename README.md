@@ -30,10 +30,10 @@ dotnet build Source/RimCoop -c Release -p:RimWorldDir="C:\Program Files (x86)\St
 
 编译结果在 `Mod/Assemblies`（`RimCoop.dll` 和 `LiteNetLib.dll`）。然后把整个 `Mod` 文件夹复制到游戏的 `Mods` 文件夹里，改名为 `RimCoop`，也就是要有 `RimWorld\Mods\RimCoop\About\About.xml` 这个文件。
 
-**一起玩的人请用同一份编译好的 `Mod` 文件夹**：一个人编译，发给其他人。加入时会核对协议号、游戏版本和模组列表，但看不出两个人编译的是不是同一版源码。更新时也一起换。
+**一起玩的人请用同一份编译好的 `Mod` 文件夹**：一个人编译，发给其他人。加入时会逐个核对每个模组（包括 RimCoop 自己）是不是同一份程序，各自编译出来的不算同一份。更新时也一起换。
 
 ## 试玩
-1. 所有人都在 Mod 配置里启用 Harmony 和 RimCoop (dev)，游戏版本、DLC 与模组列表要完全一致。
+1. 所有人都在 Mod 配置里启用 Harmony 和 RimCoop (dev)，游戏版本、DLC、模组列表和顺序要完全一致。不一致时加入者会看到一个窗口，列出缺哪个、多哪个、哪个版本不同；主机用的模组都装了的话，可以一键换成和主机一样的列表。
 2. 主机载入或新开殖民地，打开游戏内菜单 →「多人联机」→ 填自己的名字 →「让其他玩家加入这个殖民地」。窗口里会列出本机地址。
 3. 其他人在主菜单 →「多人联机」，填名字和主机地址（例如 192.168.1.20:27100）→「加入」。
 4. 游戏进行中随时可以有人加入或离开，其他人不用重新载入，只会停顿一下：新殖民地不到一秒，后期大存档约两秒，和自动存档差不多。加入者要等存档传完并载入，「多人联机」窗口里能看到传了多少。
@@ -53,12 +53,23 @@ dotnet build Source/RimCoop -c Release -p:RimWorldDir="C:\Program Files (x86)\St
 - 研究、任务、信件、通讯台、交易、皇家许可、仪式、信条
 - 世界地图：组建、拆分、合并、移动远行队，运输舱，穿梭机，定居，重力船
 
-几个人同时操作时，按主机收到的先后执行。两个人抢同一件事（同一名殖民者出发、装同一艘穿梭机、买同一件商品、给聚落命名）时先到的算数，后到的会看到提示，并拿到刷新后的清单。几乎同时发出同一个操作也一样：只执行一次，不会付两次钱、丢两份货。例外是开关类按钮，两个人同一瞬间都按，就等于开了又关。任何一方打开会暂停游戏的窗口，所有人都会暂停。
+几个人同时操作时，按主机收到的先后执行。两个人抢同一件事（同一名殖民者出发、装同一艘穿梭机、买同一件商品、给聚落命名）时先到的算数，后到的会看到提示，并拿到刷新后的清单。几乎同时发出同一个操作也一样：只执行一次，不会付两次钱、丢两份货。其他模组的按钮和对话框也按这个办法处理。例外是开关类按钮，两个人同一瞬间都按，就等于开了又关。任何一方打开会暂停游戏的窗口，所有人都会暂停。
 
 ## 只有主机能做的
 - 存档、读档（加入者不能保存；断线后重新加入即可，进度在主机那里）
 - 开发者模式
 - 结局之后选新殖民者、「群星之核」重新开局这类会换掉整个殖民地的窗口
+
+## 和其他模组一起用
+只支持标明兼容 1.7 的模组。不需要给每个模组单独写补丁：启动后第一次联机时，RimCoop 会读一遍所有模组的程序，找出它们的按钮、窗口和框选命令里会改动游戏的那一步，改由主机执行。自动判断不准的地方在 `Source/RimCoop/Lists/mods.tsv` 里逐条更正；模组自己不存进存档、却要显示给玩家看的数值，由 `Lists/upkeep.tsv` 里的规则在加入者那边补上；两个人先后点了同一个对话框、同一项许可时，主机执行前要再核对的条件在 `Lists/conditions.tsv` 里。
+
+拿来测试的是一个创意工坊库里全部 100 个能在 1.7 上运行的模组，同时开启。其中有原版扩展框架（VEF）和它的几个扩展、Humanoid Alien Races、Rimatomics、Rimefeller、Dubs 的几个界面模组、Milira 和它的附属模组、Exosuit、Fortified、Hive Creature Framework、Oberonia Aurea、Elite Raid 等。没在这个名单里的模组通常也能用，但没有试过。
+
+要注意的：
+- **模组设置也要一样。** 会增减物品、建筑的设置不同时会拒绝加入；只影响数值的设置不会被发现，一切以主机为准。堆叠上限自动按主机的来，离开后恢复
+- 只有主机能用：Character Editor、Ariandel 的 RPG 模式、Milira Imperium 的剧情信件、Fortified 远程导弹到达后的最后瞄准、Exosuit 弹射器的“发射到已有地图”、VEF 前哨站在远行队上的建立和存取物品
+- 性能分析类模组（Performance Analyzer）只管自己这台电脑
+- 不能和别的联机模组（Multiplayer、RimWorld Together）同时启用，会有提示
 
 ## 要多好的网络和电脑
 用一个玩了 22 年的后期存档测过（54 名殖民者、约 100 只动物和机械体、两张地图、3 万件物品，存档 68 MB，无模组），主机和加入者在同一台电脑上：
@@ -70,7 +81,7 @@ dotnet build Source/RimCoop -c Release -p:RimWorldDir="C:\Program Files (x86)\St
 
 ## 已知的不足
 - 风力机、水车的叶片在加入者那边不转，少数动画和音效没有
-- 没有考虑其他改动玩法的模组
+- 大量模组同开时，加入者看到的个别数值、动画可能不如主机及时；没试过的模组里可能有个别按钮在加入者那边没反应
 - 地图增减时（例如进入新地图、地图关闭），所有加入者会重新载入一次
 - 只在一台电脑上测试过：一局最多同时开五个游戏，用中转程序模拟延迟、丢包和限速，后期大存档也是这样测的。还没有在几台真实电脑之间、互联网上、连续玩几个小时测试过
 
@@ -79,11 +90,12 @@ dotnet build Source/RimCoop -c Release -p:RimWorldDir="C:\Program Files (x86)\St
 - `sh tools/test-all.sh` 同时跑三局：普通、袭击、80 人加袭击；结束时逐字段比对两边
 - `sh tools/test-fuzz.sh 秒数 种子...` 每个种子一局，加入者自动把界面上的一切都按一遍（`-coopfuzz`），主机先造一个什么都有的殖民地（`-cooprich`）
 - `sh tools/test-many.sh 秒数 种子 人数 [间隔] [最后一人的参数]` 一个主机加几名加入者同时乱按；给了间隔，后面的人就在游戏进行中加入
-- `sh tools/test-direct.sh 区域...` 自动玩家很难碰到的命令逐条测试（`Source/RimCoop/Directed.*.cs`）：搭好场景、由加入者点一次、确认主机执行且两边一致。区域有 Machines、Dark、Travel、Letters、People、Works、Ship、Seen、Leave、Both（两人抢同一件事）、Sample；前面加 `LAG=60` 模拟单程 60 毫秒的延迟；加 `TWICE=1` 让每个操作都到达两次，等于两个人同时点（开关类用例此时会失败，主机不应有任何报错），`test-fuzz.sh` 也可以这样用
+- `sh tools/test-direct.sh 区域...` 自动玩家很难碰到的命令逐条测试（`Source/RimCoop/Directed.*.cs`）：搭好场景、由加入者点一次、确认主机执行且两边一致。区域有 Machines、Dark、Travel、Letters、People、Works、Ship、Seen、Leave、Both（两人抢同一件事）、Sample；和其他模组有关的区域 ModsVanilla、ModsDubs、ModsMilira、ModsAriandel、ModsFortified、ModsHive、ModsLate（晚到一步的操作）要在前面加 `MODS=文件` 打开这些模组（格式同下面的 `-Mods`）。加 `LAG=60` 模拟单程 60 毫秒的延迟；加 `TWICE=1` 让每个操作都到达两次，等于两个人同时点（游戏自己的开关类用例此时会失败，主机不应有任何报错），`DOUBLE=1` 等于一个人连点两下（开关和“再加一份”这类用例此时会失败），`test-fuzz.sh` 也可以这样用
 - `sh tools/test-save.sh 名字 存档 秒数 人数 [间隔] [加入者的参数] [最后一人的参数]` 用现成存档的副本开主机，原存档不会改动；人数为 0 时只跑主机自己，用来对照速度。前面加 `HOST_ARGS=-coopspeed=2` 选游戏速度，加 `FAR="40 0.5 10"` 让加入者隔着单程 40 毫秒、丢包 0.5%、10 Mbit/s 的线路（`tools/Relay`），加 `AGAIN=1` 并给最后一人 `-coopleave=8`，这个人 8 秒后退出再重新加入
 - 主机执行前的检查在 `Source/RimCoop/Specials.cs`（操作本身的特例）和 `Specials.Late.cs`（晚到一步的操作）。其中按变量名读取游戏内部数据，反编译代码里的变量名有时与真实的不同，改动后要跑 `python tools/check-names.py`
 - `sh tools/fuzz-rounds.sh 秒数 首个种子 轮数` 连续几轮，每轮优先去以前没按过的地方；`python tools/coverage.py` 看还有哪些命令没发出过
-- `tools/Test-Game.ps1` 单独跑一局（`-Guests 3` 三名加入者，`-Windowed` 开窗口并截图，`-Again` 最后一人离开后重新加入）
+- `tools/Test-Game.ps1` 单独跑一局（`-Guests 3` 三名加入者，`-Mods 文件` 多开这些模组，每行一个 packageId，`-GuestMods 文件` 让加入者用另一份列表来试拒绝加入，环境变量 `RIMWORLD_GAME` 指定游戏文件夹，`-Windowed` 开窗口并截图，`-Again` 最后一人离开后重新加入）
+- `tools/Scan` 不开游戏就把模组扫描跑一遍，列出每个模组里会发给主机的操作，用来核对 `Lists/mods.tsv`
 - `python tools/orders.py` 从审查结果和 `tools/orders-manual.tsv` 生成 `Source/RimCoop/Lists`
 
 ## 许可证

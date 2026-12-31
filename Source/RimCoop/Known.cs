@@ -92,6 +92,7 @@ internal static class Known
         return kindOf[type] = Array.FindIndex(kinds, k => k.Root.IsAssignableFrom(type));
     }
 
+    internal static bool IsNumbered(Type type) => Kind(type) >= 0;
     /// <summary>The object that a saved node describes, when this game already has it.</summary>
     internal static IExposable? Existing(Type type, System.Xml.XmlNode node)
     {
@@ -126,7 +127,8 @@ internal static class Known
         int last = id.LastIndexOf('_');
         if (last > 0 && id.Contains("Policy") && int.TryParse(MemoryExtensions.AsSpan(id, last + 1), out int number))
             foreach (var policy in Policies()) if (policy.id == number && id.StartsWith(policy.LoadKey + "_")) return policy;
-        return null;
+        // Some mods have things that are in no save, only their names are, and tell the game so.
+        return Scribe.mode == LoadSaveMode.Inactive && Scribe.loader.crossRefs.loadedObjectDirectory.allObjectsByLoadID.TryGetValue(id, out var told) && told is not Verse.Thing ? told : null;
     }
 
     /// <summary>The same goes for areas that the player named.</summary>

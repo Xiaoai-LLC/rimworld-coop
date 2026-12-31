@@ -59,7 +59,7 @@ internal static partial class Directed
             case "call": Find.TickManager.CurTimeSpeed = TimeSpeed.Normal; Marked<Building_CommsConsole>("b console").GiveUseCommsJob((Pawn)on!, LettersAllies()[0]); break;
             case "hung up": if (Find.WindowStack.WindowOfType<Dialog_Negotiation>() != null) throw new Exception("the talk is on the host's screen"); break;
             case "talks": Open<Dialog_Negotiation>(); break;
-            default: throw new Exception("what is " + what);
+            default: if (modPlays.TryGetValue(what, out var act)) { act(on); break; } throw new Exception("what is " + what);
         }
     });
     /// <summary>In every frame of the host.</summary>
@@ -141,7 +141,9 @@ internal static partial class Directed
     static Tradeable? BothRowNow(int id) => TradeSession.deal?.AllTradeables.Find(t => t.thingsTrader.Exists(x => x.thingIDNumber == id));
 
     /// <summary>Goes through the steps one after the other, each as soon as it can.</summary>
-    static Func<bool> Then(params Func<bool>[] steps) { int at = 0; return () => { while (at < steps.Length && steps[at]()) at++; return at == steps.Length; }; }
+    static Func<bool> Then(params Func<bool>[] steps) { int at = 0; return () => { for (; at < steps.Length; at++) { stuck = $"at step {at + 1} of {steps.Length}"; if (!steps[at]()) return false; } stuck = null; return true; }; }
+    /// <summary>Which step of the case it waits for, for the report.</summary>
+    static string? stuck, chosen;
     static Func<bool> Once(Action act) { bool did = false; return () => { if (!did) { did = true; act(); } return true; }; }
 
     static IEnumerable<Case> BothCases()

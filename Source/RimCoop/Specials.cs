@@ -94,7 +94,7 @@ internal static partial class Specials
 
     // ---- host
 
-    static T? Inside<T>(object? closure, int depth = 2) where T : class
+    internal static T? Inside<T>(object? closure, int depth = 2) where T : class
     {
         if (closure is null or string or Def || depth < 0 || !closure.GetType().Name.Contains('<')) return closure as T;
         foreach (var field in Codec.Fields(closure.GetType())) if (!field.FieldType.IsValueType && Inside<T>(field.GetValue(closure), depth - 1) is { } found) return found;
@@ -102,7 +102,7 @@ internal static partial class Specials
     }
 
     /// <summary>A variable of the method that made the closure, or of one around that.</summary>
-    static object? Held(object? closure, string variable, int depth = 2)
+    internal static object? Held(object? closure, string variable, int depth = 2)
     {
         if (closure == null || !closure.GetType().Name.Contains('<')) return null;
         foreach (var field in Codec.Fields(closure.GetType())) if (field.Name == variable) return field.GetValue(closure);
@@ -113,6 +113,8 @@ internal static partial class Specials
     /// <summary>Whether a call for help is free was worked out when the guest's button was drawn.</summary>
     static bool CanPay(RoyalTitlePermitWorker worker, Pawn? caller, Faction? faction, bool free)
     {
+        // For those of other mods see Conditions: some can be paid for in silver.
+        if (worker.GetType().Assembly != typeof(RoyalTitlePermitWorker).Assembly) return true;
         if (caller?.royalty is not { } royalty || faction == null || royalty.GetPermit(worker.def, faction) is not { } permit) return false;
         bool ready = permit.LastUsedTick < 0 || GenTicks.TicksGame - permit.LastUsedTick >= worker.def.CooldownTicks;
         return ready || !free && royalty.GetFavor(faction) >= worker.def.royalAid.favorCost;
@@ -144,10 +146,11 @@ internal static partial class Specials
             case BillStack stack when name == nameof(BillStack.Delete): Need(stack.Bills.Contains((Bill)args[0]!)); break;
             case BillStack stack when name == nameof(BillStack.Reorder): { int at = stack.Bills.IndexOf((Bill)args[0]!); Need(at >= 0); at += (int)args[1]!; return at >= 0 && at < stack.Count; }
             case ChoiceLetter_RansomDemand ransom when name.Contains("b__5_0"): Need(Find.LetterStack.letters.Contains(ransom) && TradeUtility.ColonyHasEnoughSilver(ransom.map, ransom.fee)); break;
-            case ChoiceLetter letter: Need(Find.LetterStack.letters.Contains(letter)); break;
+            // One of another mod may have gone already and still ask something.
+            case ChoiceLetter letter when !order.FromMod: Need(Find.LetterStack.letters.Contains(letter)); break;
             case TradeRequestComp trade when name == nameof(TradeRequestComp.Fulfill): Need(trade.ActiveRequest && CaravanInventoryUtility.HasThings((Caravan)args[0]!, trade.requestThingDef, trade.requestCount, trade.PlayerCanGive)); break;
             case RoyalTitlePermitWorker_DropResources worker when name == nameof(RoyalTitlePermitWorker_DropResources.CallResourcesToCaravan): Need(((Pawn)args[0]!).GetCaravan() != null && CanPay(worker, (Pawn)args[0]!, (Faction)args[1]!, (bool)args[2]!)); break;
-            case RoyalTitlePermitWorker_Targeted worker when name == nameof(ITargetingSource.OrderForceTarget): Need(CanPay(worker, worker.caller, Codec.Fields(worker.GetType()).First(f => f.FieldType == typeof(Faction)).GetValue(worker) as Faction, worker.free)); break;
+            case RoyalTitlePermitWorker_Targeted worker when name == nameof(ITargetingSource.OrderForceTarget) && worker.GetType().Assembly == typeof(RoyalTitlePermitWorker).Assembly: Need(CanPay(worker, worker.caller, Codec.Fields(worker.GetType()).First(f => f.FieldType == typeof(Faction)).GetValue(worker) as Faction, worker.free)); break;
             // The button of somebody who has just finished what they were doing. The game asks for the job without looking whether there is one.
             case PriorityWork work when name.Contains("GetGizmos") && work.pawn.CurJob == null: work.ClearPrioritizedWorkAndJobQueue(); return false;
             // Somebody else has given the other half of the bed to a believer of something else.
@@ -365,6 +368,9 @@ internal static class LongOrders
 {
     static IEnumerable<MethodBase> TargetMethods() => AccessTools.GetDeclaredMethods(typeof(LongEventHandler)).Where(m => m.Name == nameof(LongEventHandler.QueueLongEvent) && m.GetParameters()[0].ParameterType == typeof(Action));
     static void Prefix(ref Action __0) { if (RemoteHand.Active && RemoteHand.Who is { } who && __0 is { } action) __0 = () => RemoteHand.Continue(who, action); }
+
+    [HarmonyPatch(typeof(LongEventHandler), nameof(LongEventHandler.ExecuteWhenFinished))]
+    static class AndThen { static void Prefix(ref Action __0) { if (RemoteHand.Active && RemoteHand.Who is { } who && __0 is { } action && Upkeep.GoesOn(action)) __0 = () => RemoteHand.Continue(who, action); } }
 }
 
 // ---- sliders on buttons: they remember where the player put them and do not look at the value again
@@ -398,6 +404,7 @@ internal static class PsyfocusSliderFollows
 internal static class PlacesPromised
 {
     static readonly Dictionary<Pawn, (IntVec3 Cell, float At)> promised = new();
+    internal static void Reset() => promised.Clear();
 
     [HarmonyPatch(typeof(FloatMenuOptionProvider_DraftedMove), nameof(FloatMenuOptionProvider_DraftedMove.PawnGotoAction)), HarmonyPostfix]
     static void Promise(Pawn __1, IntVec3 __2) { if (Session.IsReplica) promised[__1] = (__2, Time.realtimeSinceStartup); }

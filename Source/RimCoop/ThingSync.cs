@@ -65,7 +65,7 @@ internal static class ThingSync
     internal static void End()
     {
         Watching = false;
-        shadows.Clear(); all.Clear(); pawns.Clear(); others.Clear(); touched.Clear(); DetailsByDef.Clear(); hurried.Clear(); looks.Clear();
+        shadows.Clear(); all.Clear(); pawns.Clear(); others.Clear(); touched.Clear(); DetailsByDef.Clear(); hurried.Clear(); asked.Clear(); looks.Clear(); strangers.Clear();
         countAt = pawnAt = otherAt = 0;
         Rounds = 0;
         Spawns = Removes = Growths = Moves = Counts = Details = DetailBytes = 0;
@@ -106,6 +106,7 @@ internal static class ThingSync
     static int Hash(Thing thing, out int exact)
     {
         var hash = new HashCode();
+        if (thing is Pawn whole) ModHelp.Complete(whole);
         if (Simple(thing)) { var plant = (Plant)thing; hash.Add(plant.madeLeaflessTick); hash.Add(plant.sown); return exact = hash.ToHashCode(); }
         var xml = Fragment.Save(new[] { thing }); hash.AddBytes(xml); exact = hash.ToHashCode();
         // Whatever flies or walks is only right with every number.
@@ -149,11 +150,12 @@ internal static class ThingSync
             if (all[countAt].Thing == null) { all.RemoveAt(countAt, swap: true); continue; }
             Compare(all[countAt++]);
         }
-        FindHurried(); FindLookedAt();
+        FindHurried(); FindLookedAt(); FindAsked();
         FindDetails(pawns, ref pawnAt, everything ? double.MaxValue : PawnBudgetMs, everything);
         FindDetails(others, ref otherAt, everything ? double.MaxValue : OtherBudgetMs, everything);
 
         if (gone.Count + growths.Count + arrivals.Count + moves.Count + counts.Count + details.Count == 0) return;
+        Upkeep.SendFirst(net, arrivals, details);
         Spawns += arrivals.Count; Removes += gone.Count; Moves += moves.Count; Counts += counts.Count; Growths += growths.Count; Details += details.Count;
         var body = new MemoryStream();
         using (var w = new BinaryWriter(body, System.Text.Encoding.UTF8, leaveOpen: true))
@@ -162,7 +164,7 @@ internal static class ThingSync
             w.Write(arrivals.Count);
             if (arrivals.Count > 0)
             {
-                foreach (var thing in arrivals) { w.Write(thing.thingIDNumber); w.Write(thing.Map.uniqueID); }
+                foreach (var thing in arrivals) { if (thing is Pawn whole) ModHelp.Complete(whole); w.Write(thing.thingIDNumber); w.Write(thing.Map.uniqueID); }
                 WriteXml(w, Known.Learned(() => Fragment.Save(WithBodies(arrivals))));
             }
             w.Write(moves.Count); foreach (var s in moves) { w.Write(s.Id); w.Write((ushort)s.Pos.x); w.Write((ushort)s.Pos.z); w.Write((byte)s.Rot.AsInt); }
@@ -231,6 +233,22 @@ internal static class ThingSync
             shadow.HoldUntil = settling ? Stopwatch.GetTimestamp() + (long)(0.4 * Stopwatch.Frequency) : 0;
             if (settling) shadow.Detail = 0;
             hurried.Add(shadow);
+        }
+    }
+
+    /// <summary>A guest lacked something that it names. It has done without until now, so there is no hurry when there are many.</summary>
+    internal static void Again(int id) { if (shadows.TryGetValue(id, out var shadow)) asked.Add(shadow); }
+    static readonly HashSet<Shadow> asked = new();
+    static void FindAsked()
+    {
+        if (asked.Count == 0) return;
+        long start = Stopwatch.GetTimestamp();
+        foreach (var shadow in asked)
+        {
+            if (shadow.HoldUntil > start) continue;
+            asked.Remove(shadow); if (shadow.Thing == null || !shadow.HasDetail || details.Contains(shadow.Thing) || arrivals.Contains(shadow.Thing)) continue;
+            shadow.Detail = DetailHash(shadow.Thing, out shadow.Exact); shadow.DetailAt = start; shadow.Job = JobOf(shadow.Thing); shadow.Load = LoadOf(shadow.Thing); details.Add(shadow.Thing);
+            if (Stopwatch.GetElapsedTime(start).TotalMilliseconds > PawnBudgetMs) break;
         }
     }
 
@@ -329,7 +347,7 @@ internal static class ThingSync
         {
             var maps = new Dictionary<int, int>(arriving);
             for (int i = 0; i < arriving; i++) maps[r.ReadInt32()] = r.ReadInt32();
-            var fresh = Fragment.Load(r.ReadBytes(r.ReadInt32())).OfType<Thing>().ToList();
+            var fresh = Fragment.Load(r.ReadBytes(r.ReadInt32())).OfType<Thing>().ToList(); LateNames.Came(fresh);
             foreach (var thing in fresh)
                 if (Find.Maps.Find(m => m.uniqueID == maps.GetValueOrDefault(thing.thingIDNumber, -1)) is { } map)
                     Guarded(thing, () => Put(thing, map));
@@ -365,7 +383,7 @@ internal static class ThingSync
         }
         if (r.ReadInt32() > 0)
         {
-            var changed = Fragment.Load(r.ReadBytes(r.ReadInt32())).OfType<Thing>().ToList();
+            var changed = Fragment.Load(r.ReadBytes(r.ReadInt32())).OfType<Thing>().ToList(); LateNames.Came(changed);
             foreach (var thing in changed) Guarded(thing, () => Refresh(thing));
             Derived.After(changed);
         }
@@ -387,6 +405,8 @@ internal static class ThingSync
             // Stopping a job properly drops what is carried and tells the pawn's group.
             jobs.curJob = null; jobs.curDriver = null; jobs.jobQueue?.jobs.Clear();
         }
+        // Seen once with many other mods: the thing says that the map holds it, and the map's own list has not got it. It would stay for ever.
+        if (thing.Map.spawnedThings is ThingOwner<Thing> holds && thing.holdingOwner == holds && holds.innerList.LastIndexOf(thing) < 0) { RimCoopMod.Say($"BOOKKEEPING the map did not hold {thing}"); holds.innerList.Add(thing); }
         bool terrain = false;
         var building = thing as Building;
         if (building != null) { terrain = building.canChangeTerrainOnDestroyed; building.canChangeTerrainOnDestroyed = false; }
@@ -404,6 +424,16 @@ internal static class ThingSync
         if (thing is not Pawn) thing.PostMapInit();
     }
 
+    static readonly List<Thing> strangers = new();
+    /// <summary>Some buildings of mods set up what belongs to them whenever they appear. What is real comes from the host, which has done the same.</summary>
+    internal static void Stranger(Thing thing) { if (Tracked(thing)) strangers.Add(thing); }
+    internal static void SendStrangersAway()
+    {
+        if (strangers.Count == 0) return;
+        foreach (var thing in strangers) if (thing.Spawned) { RimCoopMod.Say($"{thing} was made here and is taken away"); Guarded(thing, () => TakeAway(thing)); }
+        strangers.Clear();
+    }
+
     static readonly Dictionary<int, int> looks = new();
 
     static void Refresh(Thing thing)
@@ -417,7 +447,7 @@ internal static class ThingSync
         if (pawn.apparel != null) foreach (var worn in pawn.apparel.WornApparel) { look.Add(worn.thingIDNumber); look.Add(worn.DrawColor); look.Add(worn.StyleDef?.shortHash ?? 0); }
         look.Add(pawn.equipment?.Primary?.thingIDNumber ?? 0);
         look.Add(pawn.health.hediffSet.hediffs.Count);
-        look.Add(pawn.ageTracker.CurLifeStageIndex);
+        look.Add(pawn.ageTracker.CurLifeStageIndex); look.Add(ModHelp.Look(pawn));
         if (pawn.story is { } story)
         {
             look.Add(story.hairDef?.shortHash ?? 0); look.Add(story.HairColor); look.Add(story.SkinColor);
@@ -432,7 +462,7 @@ internal static class ThingSync
 }
 
 [HarmonyPatch(typeof(Thing), nameof(Thing.SpawnSetup))]
-internal static class SeeSpawn { static void Postfix(Thing __instance) { if (ThingSync.Watching) ThingSync.Touch(__instance); } }
+internal static class SeeSpawn { static void Postfix(Thing __instance) { if (ThingSync.Watching) ThingSync.Touch(__instance); else if (__instance.thingIDNumber >= LocalIds.First && Session.IsReplica) ThingSync.Stranger(__instance); } }
 
 [HarmonyPatch(typeof(Thing), nameof(Thing.DeSpawn))]
 internal static class SeeDespawn { static void Postfix(Thing __instance) { if (ThingSync.Watching) ThingSync.Touch(__instance); } }

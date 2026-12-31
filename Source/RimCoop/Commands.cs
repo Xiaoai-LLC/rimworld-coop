@@ -24,7 +24,7 @@ internal sealed class CommandAttribute : Attribute { public bool Wait; }
 /// is: a window full of numbers, a list that is written to directly. The host's half is the method with
 /// the attribute; the guest's half is the patch below it.
 /// </summary>
-internal static class Commands
+internal static partial class Commands
 {
     /// <summary>True when this is the guest's copy of the world, where the step itself must not run. It has then been sent, if the player asked for it.</summary>
     static bool Taken(string command, params object?[] args)
@@ -557,16 +557,17 @@ internal static class Commands
     /// <summary>Somebody else has traded. What is on the list here could have changed hands, and nothing in the game looks again.</summary>
     internal static void RenewTrade()
     {
-        if (TradeSession.deal is not { } deal || Find.WindowStack.WindowOfType<Dialog_Trade>() is not { } own) return;
+        var own = Find.WindowStack.WindowOfType<Dialog_Trade>(); var other = own == null ? ModHelp.TradeWindow() : null;
+        if (TradeSession.deal is not { } deal || own == null && other == null) return;
         var chosen = deal.AllTradeables.Where(t => t.CountToTransfer != 0 && (!t.IsCurrency || TradeSession.giftMode)).Select(t => (Things: t.thingsColony.Concat(t.thingsTrader).ToHashSet(), Count: t.CountToTransfer)).ToList();
-        deal.Reset(); own.SetupPlayerCaravanVariables(); own.CacheTradeables(); bool less = false;
+        deal.Reset(); own?.SetupPlayerCaravanVariables(); own?.CacheTradeables(); bool less = false;
         // What this player has entered stays, as far as it is still there.
         foreach (var (things, count) in chosen)
         {
             var row = deal.AllTradeables.Find(t => t.thingsColony.Exists(things.Contains) || t.thingsTrader.Exists(things.Contains));
             int now = row?.ClampAmount(count) ?? 0; row?.ForceTo(now); less |= now != count;
         }
-        deal.UpdateCurrencyCount(); own.CountToTransferChanged();
+        deal.UpdateCurrencyCount(); own?.CountToTransferChanged(); if (other != null) ModHelp.RenewTradeWindow(other);
         if (less) Messages.Message("RimCoop.GoodsChanged".Translate(), MessageTypeDefOf.CautionInput, historical: false);
     }
 

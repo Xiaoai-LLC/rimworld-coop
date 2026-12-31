@@ -170,6 +170,9 @@ foreach (var m in ui.OrderBy(Name))
         b.from.Add(Name(m));
     }
 }
+// For the search in other mods: everything of the game that changes a saved value, with how many calls it takes to get there.
+File.WriteAllLines(Path.Combine(args[1], "changes.tsv"), distance.Where(p => !Wall(p.Key) && !p.Key.DeclaringType.Name.Contains('<') && !p.Key.Name.Contains('<') && !p.Key.DeclaringType.HasGenericParameters && !p.Key.HasGenericParameters && !Skipped(p.Key.DeclaringType))
+    .Select(p => $"{p.Value.d}\t{Name(p.Key)}\t{p.Value.why}").OrderBy(l => l, StringComparer.Ordinal));
 File.WriteAllLines(Path.Combine(args[1], "sites.tsv"), lines);
 File.WriteAllLines(Path.Combine(args[1], "fields.tsv"), fields.Select(p => $"{p.Key}\t{p.Value.Count}\t{string.Join(" | ", p.Value.Take(6))}"));
 File.WriteAllLines(Path.Combine(args[1], "boundary.tsv"), boundary.OrderBy(p => p.Value.d).ThenByDescending(p => p.Value.from.Count).Select(p => $"{p.Value.d}\t{p.Key}\t{p.Value.why}\t{p.Value.from.Count}\t{string.Join(" | ", p.Value.from.Take(5))}"));

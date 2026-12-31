@@ -1,0 +1,336 @@
+# The last word on what is sent to the host for other mods. One line each, with tabs between:
+# assembly, method, what to do, and for "store" and "nostore" the field.
+#   send, true, echo, wait   the host does it (see Orders.Kind)
+#   host                     only the host can do it, and a guest who tries is told so
+#   quiet                    never runs on a guest
+#   local                    is a matter of this screen: never sent
+#   store, nostore           a value that this method sets is sent, or is not
+#   with                     a value of this player's own screen that goes along
+#   pressed                  also counts when a key goes down while the screen is drawn
+# Names that the version in use does not have are left out.
+# "*" as the method: the whole mod is for the host only, or is a matter of this screen.
+CharacterEditor	*	host
+PerformanceAnalyzer	*	local
+HiveCreatureFramework	HiveCreatureFramework.GameComponent_UnitGroup::PrepareTargetDrawPositions()	local
+DynamicTradeInterface	DynamicTradeInterface.UserInterface.Window_DynamicTrade::OnAccept()	local
+Fortified	Fortified.WorldObject_Aerocraft::FireStore(Thing,GlobalTargetInfo,String&,Boolean)	wait
+Fortified	Fortified.WorldObject_Aerocraft::FireAirToAir(Thing,IAirDefenseTrack,String&)	wait
+Fortified	Fortified.WorldObject_Aerocraft::AttackSite(PlanetTile,String&)	wait
+Fortified	Fortified.WorldObject_Aerocraft::Retarget(PlanetTile,String&)	wait
+Fortified	Fortified.RoyalTitlePermitWorker_CallShuttle_Custom+<>c__DisplayClass14_0::<CallShuttleToCaravan>g__Launch|3(PlanetTile,TransportersArrivalAction)	send
+Fortified	Fortified.WorldFlightGroup::Launch(PlanetTile,TransportersArrivalAction)	send
+Fortified	Fortified.RoyalTitlePermitWorker_CallShuttle_Custom::OrderForceTarget(LocalTargetInfo)	send
+Fortified	Fortified.RoyalTitlePermitWorker_MechJoin::OrderForceTarget(LocalTargetInfo)	send
+Fortified	Fortified.RoyalTitlePermitWorker_PawnJoin::OrderForceTarget(LocalTargetInfo)	send
+Fortified	Fortified.OverseerMech::set_WorkMode(MechWorkModeDef)	send
+Fortified	Fortified.HumanlikeOverseerMech::set_WorkMode(MechWorkModeDef)	send
+Fortified	Fortified.OverseerMech::set_MinCharge(Single)	send
+Fortified	Fortified.OverseerMech::set_MaxCharge(Single)	send
+Fortified	Fortified.HumanlikeOverseerMech::set_MinCharge(Single)	send
+Fortified	Fortified.HumanlikeOverseerMech::set_MaxCharge(Single)	send
+Fortified	Fortified.InterceptRiskUtility+<>c__DisplayClass2_0::<ConfirmOrDefer>b__0()	send
+Fortified	Fortified.WorldObject_Aerocraft+<>c::<OpenFireMenu>b__78_0(AerocraftHardpoint)	local
+Fortified	Fortified.WorldObject_Aerocraft+<>c::<OpenFireMenu>b__78_1(AerocraftHardpoint)	local
+Fortified	Fortified.WorldObject_Aerocraft+<>c::<OpenAirToAirMenu>b__8_0(AerocraftHardpoint)	local
+Fortified	Fortified.WorldObject_Aerocraft+<>c::<OpenAirToAirMenu>b__8_1(AerocraftHardpoint)	local
+Fortified	Fortified.AerocraftHardpoints::GroupKey(Thing)	local
+Fortified	Fortified.Dialog_StrikeSortie+<>c__DisplayClass34_0::<OpenSlotMenu>b__0(Thing)	local
+Fortified	Fortified.CompStrikeConsole::CountReach(PlanetTile,Int32&,Int32&)	local
+Fortified	Fortified.TransferAirDefenseIntegration::AirspaceCheck(CompTransferConsole,TransferPlan,Boolean,List`1)	local
+Fortified	Fortified.CompPaintable::RequestPaintFromClipboard()	local
+Fortified	Fortified.CompStrikeConsole+<>c__DisplayClass59_0::<CompGetGizmosExtra>b__3()	local
+Fortified	Fortified.ITab_MissileInventory::EjectMissile(IMissileRack,Thing,Int32)	send
+Fortified	Fortified.ITab_WarRoom::DrawRoe(Single,Single,Single&,MapComponent_EWControl,Boolean)	store	Fortified.MapComponent_EWControl.autoEngage
+Fortified	Fortified.Dialog_StrikeSortie+<>c__DisplayClass29_0::<OpenGateMenu>b__1()	local
+Fortified	Fortified.Dialog_StrikeSortie::<OpenTimingMenu>b__30_0()	local
+Fortified	Fortified.Dialog_StrikeSortie::<OpenTimingMenu>b__30_1()	local
+Fortified	Fortified.Dialog_StrikeSortie+<>c__DisplayClass30_0::<OpenTimingMenu>b__2()	local
+Fortified	Fortified.Dialog_StrikeSortie+<>c__DisplayClass31_0::<OpenAfterMenu>b__1()	local
+Fortified	Fortified.Dialog_StrikeSortie+<>c__DisplayClass34_0::<OpenSlotMenu>b__2()	local
+Fortified	Fortified.Dialog_StrikeSortie+<>c__DisplayClass34_1::<OpenSlotMenu>b__5()	local
+Fortified	Fortified.Dialog_StrikeSortie+<>c__DisplayClass37_0::<PickLaunchPoint>b__0()	local
+Fortified	Fortified.Dialog_StrikeSortie+<>c__DisplayClass37_1::<PickLaunchPoint>b__1()	local
+Fortified	Fortified.Dialog_MissileAssemblyBench+<>c__DisplayClass35_0::<OpenBodyMenu>b__0()	local
+Fortified	Fortified.Dialog_MissileDesignList+<>c__DisplayClass10_0::<DrawEntry>b__0()	local
+Fortified	Fortified.Dialog_MissileAssemblyBench+<>c__DisplayClass57_0::<SaveDesign>g__DoSave|0()	local
+Fortified	Fortified.ITab_MissileAssembly+<>c__DisplayClass35_1::<SaveDesign>g__DoSave|1()	local
+HiveCreatureFramework	HiveCreatureFramework.UnitGroup+<>c__DisplayClass45_2::<Draw>b__4()	send
+HiveCreatureFramework	HiveCreatureFramework.HiveTabOption_Group+<>c__DisplayClass5_1::<OpenUngroupedUnitMenu>b__0()	send
+HiveCreatureFramework	HiveCreatureFramework.UnitGroup::<Draw>b__45_2(Object)	send
+HiveCreatureFramework	HiveCreatureFramework.CompHiveContainer+<>c__DisplayClass22_0::<Draw>b__0()	send
+HiveCreatureFramework	HiveCreatureFramework.CompProgressHolder::RequestCancel(Progress)	send
+HiveCreatureFramework	HiveCreatureFramework.CompProgressHolder::RequestMoveUp(Progress)	send
+HiveCreatureFramework	HiveCreatureFramework.CompProgressHolder::RequestMoveDown(Progress)	send
+HiveCreatureFramework	HiveCreatureFramework.HiveResource::Draw(Rect&)	store	HiveCreatureFramework.HiveResource.targetValue
+HiveCreatureFramework	HiveCreatureFramework.UnitGroup::AcceptUnit(Pawn)	echo
+HiveCreatureFramework	HiveCreatureFramework.UnitGroup::SetTarget(IntVec3,Map,Boolean)	local
+HiveCreatureFramework	HiveCreatureFramework.CompHiveContainer::<CompGetGizmosExtra>b__32_0()	send
+HiveCreatureFramework	HiveCreatureFramework.HediffComp_NodeUnit::EnsureGroups()	quiet
+HiveCreatureFramework	HiveCreatureFramework.CompHiveFormulaSpawner::TryStartFormula(Formula)	send
+HiveCreatureFramework	HiveCreatureFramework.FormulaMaterialCategory_Selectable::SyncToFormula()	echo
+HiveCreatureFramework	HiveCreatureFramework.CompResourceContainer::SetTargetValue(HiveResourceDef,Single)	store	HiveCreatureFramework.CompResourceContainer.targetValue
+HiveCreatureFramework	HiveCreatureFramework.CompResourceContainer::SetAllowedToFill(HiveResourceDef,Boolean)	store	HiveCreatureFramework.CompResourceContainer.allowedToFill
+HiveCreatureFramework	HiveCreatureFramework.CompMultiResourceContainer::SetTargetValue(HiveResourceDef,Single)	store	HiveCreatureFramework.MultiResourceContainerResource.targetValue
+HiveCreatureFramework	HiveCreatureFramework.CompMultiResourceContainer::SetAllowedToFill(HiveResourceDef,Boolean)	store	HiveCreatureFramework.MultiResourceContainerResource.allowedToFill
+HiveCreatureFramework	HiveCreatureFramework.CompHiveSpawner::ToggleCategoryCollapsed(SpawnCategoryDef)	local
+HiveCreatureFramework	HiveCreatureFramework.CompHivePromoter+<>c__DisplayClass14_0::<Draw>b__1()	local
+HiveCreatureFramework	HiveCreatureFramework.CompHivePromoter::<Draw>b__14_0()	local
+HiveCreatureFramework	HiveCreatureFramework.CompUnitFuser::UpdateFusion()	local
+HiveCreatureFramework	HiveCreatureFramework.CompUnitModifier::UpdateModification()	local
+HiveCreatureFramework	HiveCreatureFramework.CompUnitSelectable::Cache()	local
+HiveCreatureFramework	HiveCreatureFramework.MapComponent_Unit::Notify_ThingDespawned(Thing)	local
+HiveCreatureFramework	HiveCreatureFramework.UnitGroup::<Draw>b__45_0(Color)	send
+HiveCreatureFramework	HiveCreatureFramework.CompUnitModifier::<DrawModification>b__12_0(Object)	local
+HiveCreatureFramework	HiveCreatureFramework.Patch_PlaySettings_MapControls::Postfix(WidgetRow)	nostore	HiveCreatureFramework.GameComponent_UnitGroup.showGroupThumbnails
+HiveCreatureFramework	HiveCreatureFramework.Patch_PlaySettings_MapControls::Postfix(WidgetRow)	nostore	HiveCreatureFramework.GameComponent_UnitGroup.showHiveGroupTargets
+Exosuit	Mechsuit.CompTurretGun::OrderAttack(LocalTargetInfo)	send
+Exosuit	Exosuit.CompModuleWeapon+<>c__DisplayClass7_0::<CompGetWornGizmosExtra>b__0()	send
+Exosuit	Exosuit.Building_EjectorBay::<GetGizmos>b__17_0(LocalTargetInfo)	send
+Exosuit	Exosuit.Building_EjectorBay::<GetGizmos>b__17_1()	host
+Exosuit	Exosuit.DroneConfig::CopyFrom(DroneConfig)	local
+Exosuit	Exosuit.Building_MaintenanceBay::CleanupInvalidPendingWork()	nostore	Exosuit.Building_MaintenanceBay.pendingModuleWork
+Exosuit	Exosuit.Building_MaintenanceBay::CancelDockedWork(Pawn)	nostore	Exosuit.Building_MaintenanceBay.pendingModuleWork
+Exosuit	Exosuit.Building_MaintenanceBay::CancelDockedWork(Pawn)	nostore	Exosuit.Building_MaintenanceBay.pendingWorkPilot
+Exosuit	Exosuit.Building_MaintenanceBay::CancelDockedWork(Pawn)	nostore	Exosuit.Building_MaintenanceBay.reequipModuleWeapon
+NiceInventoryTab	NiceInventoryTab.ApparelSlotUtility+<>c__DisplayClass16_0::<MakeApparelOptions>b__2()	local
+NiceInventoryTab	NiceInventoryTab.ApparelSlotUtility+<>c__DisplayClass16_1::<MakeApparelOptions>b__1()	local
+NiceInventoryTab	NiceInventoryTab.CommandUtility::CommandWear(Pawn,Thing)	send
+NiceInventoryTab	NiceInventoryTab.ApparelGridSlot+<>c__DisplayClass23_0::<Draw>b__4()	local
+NiceInventoryTab	NiceInventoryTab.EquippedItem::<DrawLabelAndButtons>b__40_3()	local
+NiceInventoryTab	NiceInventoryTab.CommandUtility::CommandDrop(Pawn,Thing)	send
+NiceInventoryTab	NiceInventoryTab.ApparelGridSlot+<>c__DisplayClass23_0::<Draw>b__9()	local
+NiceInventoryTab	NiceInventoryTab.CommandUtility::CommandRemoveToInventory(Pawn,Thing,Boolean)	send
+NiceInventoryTab	NiceInventoryTab.NewEquippedItem::<UpdateStats>b__15_0()	local
+DubsMintMinimap	DubsMintMinimap.MainTabWindow_MiniMap::Minimap(Rect)	local
+DubsMintMinimap	DubsMintMinimap.MapPingTool::bint(IntVec3,Int32)	send
+DubsMintMinimap	DubsMintMinimap.MapPingTool::bint(IntVec3,Int32)	pressed
+DubsMintMenus	DubsMintMenus.MainTabWindow_MintResearch+MysterBox::RemoveFromQueue(ResearchProjectDef)	send
+DubsMintMenus	DubsMintMenus.MainTabWindow_MintResearch::NextResearchProject(ResearchProjectDef)	send
+DubsMintMenus	DubsMintMenus.Patch_BillStack_DoListing::MakeBenchTemplate(IBillGiver)	local
+MusicManager	*	local
+OgreStack	OgreStack.OgreStackMod::<.ctor>b__2_0()	host
+HeadApparelTweaker	*	local
+SmartSpeed	SmartSpeed.SmartSpeed_TimeControls_DoTimeControlsGUI_Prefix+<>c::<DoConfigGUI>b__2_0()	echo
+SmartSpeed	SmartSpeed.SmartSpeed_TimeControls_DoTimeControlsGUI_Prefix+<>c::<DoConfigGUI>b__2_1()	echo
+SmartSpeed	SmartSpeed.SmartSpeed_TimeControls_DoTimeControlsGUI_Prefix+<>c::<DoConfigGUI>b__2_2()	echo
+SmartSpeed	SmartSpeed.SmartSpeed_TimeControls_DoTimeControlsGUI_Prefix+<>c::<DoConfigGUI>b__2_3()	echo
+SmartSpeed	SmartSpeed.SmartSpeed_TimeControls_DoTimeControlsGUI_Prefix+<>c::<DoConfigGUI>b__2_4()	echo
+UsefulColonistBar	UsefulMarks.Dialog_EditMarkers+<>c__DisplayClass31_1::<OpenConditionMenu>b__0()	local
+UsefulColonistBar	UsefulMarks.Dialog_EditMarkers+<>c::<OpenPasteButtonMenu>b__15_0()	local
+UsefulColonistBar	UsefulMarks.Dialog_EditMarkers+<>c::<OpenPasteButtonMenu>b__15_1()	local
+UsefulColonistBar	UsefulMarks.Dialog_PresetManager+<>c__DisplayClass7_1::<DoWindowContents>b__1(String)	local
+UsefulColonistBar	UsefulMarks.PresetManager::Delete(Preset)	local
+UsefulColonistBar	UsefulMarks.Dialog_PresetManager::LoadMarkers(Preset,Boolean)	local
+UsefulColonistBar	UsefulMarks.Dialog_PresetManager+<>c__DisplayClass8_0::<DrawPreset>b__0()	local
+UsefulColonistBar	UsefulMarks.Dialog_PresetManager+<>c__DisplayClass8_0::<DrawPreset>b__1()	local
+UsefulColonistBar	UsefulMarks.Dialog_EditMarkers+<>c__DisplayClass32_1::<SetupIconFloatMenu>b__0()	local
+UsefulColonistBar	UsefulMarks.Dialog_EditMarkers+<>c__DisplayClass33_0::<SetupColorFloatMenu>b__0()	local
+UsefulColonistBar	UsefulMarks.Dialog_EditMarkers+<>c__DisplayClass33_1::<SetupColorFloatMenu>b__1()	local
+UsefulColonistBar	UsefulMarks.MarkerConditionNode+<>c__DisplayClass40_1::<OpenFloatMenuParams>b__0()	local
+UsefulColonistBar	UsefulMarks.MarkerConditionNode+<>c__DisplayClass41_1::<OpenFloatMenuToggleable>b__1()	local
+UsefulColonistBar	UsefulMarks.Patch_MainTabWindow_Inspect_DoInspectPaneButtons+<>c__DisplayClass4_1::<SetupFloatMarkersMenu>b__1()	local
+UsefulColonistBar	UsefulMarks.PawnLabelCustomColors_WorldComponent::CreateNewMarker()	echo
+UsefulColonistBar	UsefulMarks.PawnLabelCustomColors_WorldComponent::ToggleAssign(Pawn,Int32)	echo
+UsefulColonistBar	UsefulMarks.PawnLabelCustomColors_WorldComponent::SetMarkerDescription(Int32,String)	echo
+UsefulColonistBar	UsefulMarks.PawnLabelCustomColors_WorldComponent::SetMarkerIcon(Int32,String)	echo
+UsefulColonistBar	UsefulMarks.PawnLabelCustomColors_WorldComponent::SetMarkerColor(Int32,Color)	echo
+UsefulColonistBar	UsefulMarks.PawnLabelCustomColors_WorldComponent::SetMarkerColorAccent(Int32,Color)	echo
+UsefulColonistBar	UsefulMarks.PawnLabelCustomColors_WorldComponent::SetMarkerSide(Int32,Int32)	echo
+UsefulColonistBar	UsefulMarks.PawnLabelCustomColors_WorldComponent::SetMarkerConditionShowOnColonistBar(Int32,ShowMode)	echo
+UsefulColonistBar	UsefulMarks.PawnLabelCustomColors_WorldComponent::SetMarkerDraftMode(Int32,DraftMode)	echo
+UsefulColonistBar	UsefulMarks.PawnLabelCustomColors_WorldComponent::SetMarkerConditionPriority(Int32,Int32)	echo
+UsefulColonistBar	UsefulMarks.PawnLabelCustomColors_WorldComponent::SetMarkerConditionInverted(Int32,Int32,Boolean)	echo
+UsefulColonistBar	UsefulMarks.PawnLabelCustomColors_WorldComponent::SetMarkerConditionParam(Int32,Int32,Int32)	echo
+UsefulColonistBar	UsefulMarks.PawnLabelCustomColors_WorldComponent::ToggleMarkerConditionParam(Int32,Int32,Int32)	echo
+UsefulColonistBar	UsefulMarks.PawnLabelCustomColors_WorldComponent::SetMarkerConditionFor(Int32,Int32,Boolean)	echo
+UsefulColonistBar	UsefulMarks.PawnLabelCustomColors_WorldComponent::ToggleMarkerConditionOperation(Int32,Int32)	echo
+UsefulColonistBar	UsefulMarks.PawnLabelCustomColors_WorldComponent::RemoveMarker(Int32)	echo
+UsefulColonistBar	UsefulMarks.PawnLabelCustomColors_WorldComponent::MoveMarker(Int32,Int32)	echo
+UsefulColonistBar	UsefulMarks.PawnLabelCustomColors_WorldComponent::ApplyPresetData(String,Boolean)	echo
+UsefulColonistBar	UsefulMarks.PawnLabelCustomColors_WorldComponent::CreateNewMarkerFromData(String,Boolean,Boolean)	echo
+UsefulColonistBar	UsefulMarks.PawnLabelCustomColors_WorldComponent::ClearCache()	local
+UsefulColonistBar	UsefulMarks.PawnLabelCustomColors_WorldComponent::ClearCache(Pawn)	local
+UsefulColonistBar	UsefulMarks.PawnLabelCustomColors_WorldComponent::GetMarkerExtraData(Int32,String)	local
+UsefulColonistBar	UsefulMarks.PawnLabelCustomColors_WorldComponent::EnsureHasAnyMarkerSettings()	local
+MarkThatPawn	MarkThatPawn.Harmony.HediffSet_DirtyCache::Postfix(Pawn)	quiet
+MarkThatPawn	MarkThatPawn.Harmony.GenSpawn_Spawn::Postfix(Thing,Map,Boolean)	quiet
+FloatSubMenu	ModOptions.ColorOption+<>c__DisplayClass5_0::<OverrideWidget>b__1()	local
+FloatSubMenu	ModOptions.ColorOption::Selector(Rect)	local
+AriandelLibrary	AriandelLibrary.ChoiceLetter_AriandelDialogueTimed::OpenLetter()	host
+AriandelLibrary	AriandelLibrary.RpgMode.CompRpgControlProvider+<>c__DisplayClass4_0::<GetEntryGizmo>b__0()	host
+AriandelLibrary	AriandelLibrary.Dialog::ExecuteOptionComp(DialogueOptionCompProperty,DialogueOption,DialogueLine,Int32)	local
+AriandelLibrary	AriandelLibrary.Dialog::NotifyBeforeAdvance()	local
+AriandelLibrary	AriandelLibrary.Dialog::NotifyLineStarted(DialogueLine,Int32)	local
+AriandelLibrary	AriandelLibrary.DialogueOptionComp_RecruitDialogPawn::CompOnOptionSelected()	send
+AriandelLibrary	AriandelLibrary.DialogueOptionComp_DiscardDialogPawn::CompOnOptionSelected()	send
+AriandelLibrary	AriandelLibrary.DialogueOptionComp_RegisterDialogPawn::CompOnOptionSelected()	send
+AriandelLibrary	AriandelLibrary.DialogueOptionComp_ChangeFactionGoodwill::CompOnOptionSelected()	send
+AriandelLibrary	AriandelLibrary.DialogueOptionComp_SpawnThing::CompOnOptionSelected()	send
+AriandelLibrary	AriandelLibrary.DialogueOptionComp_GrantSpells::CompOnOptionSelected()	send
+AriandelLibrary	AriandelLibrary.DialogueOptionComp_Affection::CompOnOptionSelected()	send
+AriandelLibrary	AriandelLibrary.DialogueOptionComp_AddThought::CompOnOptionSelected()	send
+AriandelLibrary	AriandelLibrary.PsionicJumpManager::TryStartArrival(Pawn,Map,IntVec3,SpellDef,String&,Int32,Boolean)	wait
+AriandelLibrary	AriandelLibrary.Spell.SpellCasting::Submit(SpellRequest,Boolean)	wait
+AriandelLibrary	AriandelLibrary.Spell.Command_Spell+<>c__DisplayClass18_0::<.ctor>b__1(LocalTargetInfo)	local
+AriandelLibrary	AriandelLibrary.Spell.SpellCastRun::RequestStop()	send
+AriandelLibrary	AriandelLibrary.Spell.SpellComp_CommandWeather::Select(SpellSourceRef,WeatherSelectOption)	wait
+AriandelLibrary	AriandelLibrary.PsionicJumpTargetingController::SelectLanding(LocalTargetInfo)	local
+AriandelLibrary	AriandelLibrary.PsionicJumpSession::ChooseLanding(IntVec3,Boolean)	send
+AriandelLibrary	AriandelLibrary.PsionicJumpSession::BeginReturn(Boolean)	send
+AriandelLibrary	AriandelLibrary.PsionicJumpSession::Banner(MessageBannerDef)	local
+AriandelLibrary	AriandelLibrary.PsionicJumpSession::Banner(MessageBannerDef,String)	local
+AriandelLibrary	AriandelLibrary.RoyalTitlePermitWorker_CallAid_Group+<>c__DisplayClass8_0::<BeginCallAid>b__2(Faction)	local
+AriandelLibrary	AriandelLibrary.SpecialPawnManager::TryGetExternalActivityReasonKeyByStaticID(String,String&)	local
+AriandelLibrary	AriandelLibrary.AL_SpecialPawnManager::RefreshSelectedEntryState()	local
+AriandelLibrary	AriandelLibrary.CompPeriodicGenerator_Selectable+<>c__DisplayClass20_0::<CompGetGizmosExtra>b__1()	echo
+AriandelLibrary	AriandelLibrary.PawnPsionicState::RecalculateCapacity()	local
+AriandelLibrary	AriandelLibrary.PawnPsionicState::RecalculateMemorySlotCapacity()	local
+AriandelLibrary	AriandelLibrary.PawnPsionicState::RefreshState()	local
+AriandelLibrary	AriandelLibrary.CompAriandelGun::EnsureDefinitionCurrent()	local
+AriandelLibrary	AriandelLibrary.RpgMode.RpgModeService::HandleInputEvent()	local
+AriandelLibrary	AriandelLibrary.RpgMode.RpgModeService::PreparePresentation()	local
+AriandelLibrary	AriandelLibrary.RpgMode.RpgModeService::RouteInput(RpgInputEvent)	local
+AriandelLibrary	AriandelLibrary.Settings_AL_Main::CommitBindingDraft(RpgBindingDraft)	local
+AriandelLibrary	AriandelLibrary.Settings_AL_Main::TrySaveRpgLockOptions(RpgLockOptions&,RpgLockOptions&,String&)	local
+AriandelLibrary	AriandelLibrary.Settings_AL_Main::TrySaveRpgCameraOptions(RpgCameraOptions&,RpgCameraOptions&,String&)	local
+AriandelLibrary	AriandelLibrary.RpgMode.RpgBindingSettings::Set(RpgInputOperationDef,RpgControlSchemeDef,IEnumerable`1)	local
+AriandelLibrary	AriandelLibrary.RpgMode.Dialog_RpgBindings::DrawRecorder(Rect)	local
+AriandelLibrary	AriandelLibrary.AriandelLibrary_Utility_ModSettings::ResetMessageBannerPosition(Settings_AL_Main)	local
+AriandelLibrary	AriandelLibrary.MessageBannerPositionController::Cancel(Object,Boolean)	local
+AriandelLibrary	AriandelLibrary.MutatorHUD::SaveHudPosition()	local
+AriandelLibrary	AriandelLibrary.PsionicHudDrawer::SaveButtonPosition()	local
+AriandelLibrary	AriandelLibrary.SituationHudDrawer::SavePosition()	local
+AriandelLibrary	AriandelLibrary.SituationHudDrawer::ToggleMinimized()	local
+AriandelLibrary	AriandelLibrary.MessageBannerPreview::Toggle(Mod)	local
+AriandelLibrary	AriandelLibrary.MessageBannerPreview::PrepareGUI()	local
+AriandelLibrary	AriandelLibrary.MessageBannerPreview::Fail(Exception)	local
+AriandelLibrary	AriandelLibrary.MessageBannerPlayer::PrepareGUI()	local
+AriandelLibrary	AriandelLibrary.MessageBannerPlayer::Update()	local
+AriandelLibrary	AriandelLibrary.MessageBannerPlayer::Fail(Exception)	local
+AriandelLibrary	AriandelLibrary.RpgMode.RpgHotbarInteraction::Begin(Int32,Gesture,RpgHotbarGeometry&,RpgHotbarIdentity)	local
+AriandelLibrary	AriandelLibrary.RpgMode.RpgHotbarInteraction::Consume(Event)	local
+AriandelLibrary	AriandelLibrary.RpgMode.RpgHotbarInteraction::Suspend()	local
+AriandelLibrary	AriandelLibrary.RpgMode.RpgHotbarInteraction::ResetView()	local
+AriandelLibrary	AriandelLibrary.RpgMode.RpgHotbarPointer::CancelCurrent()	local
+AriandelLibrary	AriandelLibrary.RpgMode.RpgHotbarPointer::Retain(RpgHotbarInteraction)	local
+AriandelLibrary	AriandelLibrary.RpgMode.RpgHotbarPreview::Close()	local
+AriandelLibrary	AriandelLibrary.DialogueOptionComp_ChangeFaction::CompOnOptionSelected()	send
+AriandelLibrary	AriandelLibrary.DialogueOptionComp_ChangeMutant::CompOnOptionSelected()	send
+AriandelLibrary	AriandelLibrary.DialogueOptionComp_ConvertIdeo::CompOnOptionSelected()	send
+AriandelLibrary	AriandelLibrary.DialogueOptionComp_KillDialogPawn::CompOnOptionSelected()	send
+AriandelLibrary	AriandelLibrary.DialogueOptionComp_MakeHediff::CompOnOptionSelected()	send
+AriandelLibrary	AriandelLibrary.DialogueOptionComp_ReplaceApparel::CompOnOptionSelected()	send
+AriandelLibrary	AriandelLibrary.DialogueOptionComp_ReplaceWeapon::CompOnOptionSelected()	send
+AriandelLibrary	AriandelLibrary.DialogueOptionComp_SetPsionicLevel::CompOnOptionSelected()	send
+AriandelLibrary.Milira	AriandelLibrary.Milira.CompMilianHeadSwitch::ChangeHead(Int32)	echo
+AriandelLibrary.Royalty	AriandelLibrary.Royalty.RitualBehaviorWorker_PsylinkAttunement::TryStartFromDialog(TargetInfo,Precept_Ritual,RitualRoleAssignments)	wait
+OberoniaAurea_Frame	OberoniaAurea_Frame.FixedCaravan::<GetGizmos>b__35_0()	send
+OberoniaAurea_Frame	OberoniaAurea_Frame.CategoryTradeRequestComp::Fulfill(Caravan)	send
+OberoniaAureaYH	OberoniaAurea.RoyalTitlePermitWorker_OACallAid::OrderForceTarget(LocalTargetInfo)	send
+OberoniaAureaYH	OberoniaAurea.ScienceDepartmentDialogUtility+<>c__DisplayClass11_0::<SailorAssistance>b__0()	wait
+OberoniaAureaYH	OberoniaAurea.ScienceDepartmentDialogUtility+<>c__DisplayClass13_0::<QuestDonateGravlitePanel>b__0()	wait
+OberoniaAureaYH	OberoniaAurea.ChoiceLetter_UnlockedFile::<QuizResult>b__12_0()	local
+OberoniaAureaYH	OberoniaAurea.UnlockedFileUtility::DocumentResult(DocumentType,Pawn,Boolean)	send
+OberoniaAureaYH	OberoniaAurea.DiplomaticSummitHandler+<>c__DisplayClass17_0::<ConfirmSummit>b__0()	send
+OberoniaAureaYH	OberoniaAurea.DiplomaticSummitHandler+<>c__DisplayClass16_0::<InitSummit>b__0()	send
+OberoniaAureaYH	OberoniaAurea.DiplomaticSummitHandler::CancelWork()	send
+OberoniaAureaYH	OberoniaAurea.ScienceShipLaunchSite::QuizResult()	send
+OberoniaAureaYH	OberoniaAurea.ChoiceLetter_EMReview::AcceptResult()	send
+OberoniaAureaYH	OberoniaAurea.RoyalTitlePermitWorker_OACallAid+<>c__DisplayClass6_0::<BeginCallAid>b__2(Faction)	local
+NewRatkin	NewRatkin.Command_AbilityPrayService::ProcessInput(Event)	send
+NewRatkin	NewRatkin.CompShieldFaceDirection+<>c::<GetFaceDirectionGizmos>b__12_6(LocalTargetInfo)	nostore	Verse.AI.Job.targetA
+Rimatomics	Rimatomics.Building_RimatomicsResearchBench::SetProject(RimatomicResearchDef)	echo
+Rimatomics	Rimatomics.Building_Railgun+<>c__DisplayClass15_0::<ChoseWorldTarget>b__1(LocalTargetInfo)	local
+Rimatomics	Rimatomics.MissileSilo::<GetGizmos>b__58_3()	local
+Rimatomics	Rimatomics.Dialog_ReactorConsole+<>c__DisplayClass36_0::<DrawRods>b__4()	local
+Rimatomics	Rimatomics.Dialog_ReactorConsole::<DrawRods>b__36_3()	local
+Rimatomics	Rimatomics.reactorCore::set_FuelLifeFilter(FloatRange)	store	Rimatomics.reactorCore._FuelLifeFilter
+Rimatomics	Rimatomics.Building_storagePool::set_FuelLifeFilter(FloatRange)	store	Rimatomics.Building_storagePool._FuelLifeFilter
+Rimatomics	Rimatomics.Building_PlutoniumProc::set_FuelLifeFilter(FloatRange)	store	Rimatomics.Building_PlutoniumProc._FuelLifeFilter
+Rimatomics	Rimatomics.GameComp_RimatomicsResearch::CheckAllStepsAllBenches()	quiet
+Rimatomics	Rimatomics.Building_Railgun+<>c__DisplayClass15_0::<ChoseWorldTarget>g__ActionWhenFinished|0()	local
+Rimatomics	Rimatomics.Building_LaunchPad+<>c__DisplayClass26_0::<ChoseWorldTarget>g__ActionWhenFinished|0()	local
+Rimatomics	Rimatomics.GameComp_RimatomicsResearch::WorldComponentUpdate()	quiet
+AlienRace	AlienRace.StylingStation::ResetPostfix(Boolean)	store	AlienRace.AlienPartGenerator+AlienComp.addonVariants
+AlienRace	AlienRace.HarmonyPatches::AdultLifeStageStartedPostfix(Pawn)	quiet
+AlienRace	AlienRace.HarmonyPatches::ChildLifeStageStartedPostfix(Pawn)	quiet
+FacialAnimation	FacialAnimation.FacialAnimationControllerComp::PlayTemporaryAnimation(Pawn,Int32,String[])	local
+PipeSystem	PipeSystem.CompResourceProcessor+<>c__DisplayClass24_0::<PostSpawnSetup>b__1()	local
+PipeSystem	PipeSystem.CompResourceProcessor+<>c__DisplayClass24_0::<PostSpawnSetup>b__1()	store	PipeSystem.CompResourceProcessor.resultIndex
+PipeSystem	PipeSystem.CompResourceProcessor+<>c__DisplayClass24_0::<PostSpawnSetup>b__1()	store	PipeSystem.CompResourceProcessor.nextProcessTick
+PipeSystem	PipeSystem.CompResourceProcessor::SetupForChoice()	echo
+PipeSystem	PipeSystem.Window_Overclock::DoWindowContents(Rect)	store	PipeSystem.CompAdvancedResourceProcessor.overclockMultiplier
+PipeSystem	PipeSystem.Process::Notify_OverclockChange(Single)	send
+VEF	VEF.Planet.Dialog_Hire::OnAcceptKeyPressed()	send
+VEF	VEF.Buildings.CompCustomizableGraphic+<>c__DisplayClass6_2::<SelectGraphicMenu>b__5(Rect)	local
+VEF	VEF.Buildings.CompCustomizableGraphic+<>c__DisplayClass6_0::<SelectGraphicMenu>b__6()	local
+VEF	VEF.Plants.Plant_Blooming::<GetGizmos>b__37_2()	echo
+VEF	VEF.Plants.Plant_Blooming::<GetGizmos>b__37_3()	echo
+VEF	VEF.Plants.Plant_Blooming::<GetGizmos>b__37_4()	echo
+VEF	VEF.Plants.Plant_Blooming::<GetGizmos>b__37_5()	echo
+VEF	VEF.AI.DraftedActionData::ToggleAutoCastFor(AbilityDef)	send
+VEF	VEF.Factions.VanillaExpandedFramework_GameComponentUtility_LoadedGame_Patch+LoadedGame::Postfix()	quiet
+VEF	VEF.Weapons.VanillaExpandedFramework_Verb_TryStartCastOn_Lasers_Patch::TryStartCastOn_RapidFire_Prefix(Verb,LocalTargetInfo)	quiet
+VFESecurity	VFESecurity.CompWorldArtillery+<>c__DisplayClass17_1::<StartWorldTargeting>b__2(LocalTargetInfo)	local
+VFESecurity	VFESecurity.CompWorldArtillery::StartAttack(GlobalTargetInfo,LocalTargetInfo,Building_TurretGun)	send
+MVCF	MVCF.VerbComps.VerbComp_Turret::SetTarget(LocalTargetInfo)	send
+Outposts	Outposts.HarmonyPatches+<>c__DisplayClass1_0::<AddCaravanGizmos>b__2()	host
+Outposts	Outposts.Outpost+<>c__DisplayClass71_0::<GetCaravanGizmos>b__3()	host
+Outposts	Outposts.Outpost+<>c__DisplayClass71_0::<GetCaravanGizmos>b__4()	host
+PLAMilira	PLAMilira.Dialog_Supply_ArrowWindow::RegisterInput(KeyCode)	local
+PLAMilira	PLAMilira.Dialog_Milian_ArrowWindow::RegisterInput(KeyCode)	local
+PLAMilira	PLAMilira.Dialog_Church_Milian_ArrowWindow::RegisterInput(KeyCode)	local
+PLAMilira	PLAMilira.Dialog_Supply_ArrowWindow::CallOrbitalTrader(ArrowCombo)	send
+PLAMilira	PLAMilira.Dialog_Supply_ArrowWindow::GetRandomAvailableQuest(ArrowCombo)	send
+PLAMilira	PLAMilira.Dialog_Supply_ArrowWindow::CallTecPointResearchHelp(ArrowCombo)	send
+PLAMilira	PLAMilira.Dialog_Secret_ArrowWindow::OnComboSuccess()	send
+PLAMilira	PLAMilira.Dialog_Harrier_ArrowWindow::CallGameCondition(GameConditionDef,Int32,Int32,String,Int32)	send
+PLAMilira	PLAMilira.Dialog_PLAMilira_TECUP_Window::UnlockTech(String,Boolean)	echo
+PLAMilira	PLAMilira.Command_AddHediffs::ProcessInput(Event)	send
+PLAMilira	PLAMilira.PLAMilira_WorldComponent::RegenerateNPC()	quiet
+PLAMilira	PLAMilira.Building_PLAMilira_Apron::OnDirectionChosen(LocalTargetInfo)	local
+PLAMilira	PLAMilira.Building_PLAMilira_Apron::StartStrike(IntVec3,IntVec3)	send
+PLAMilira	PLAMilira.PLAMilira_WorldComponent::WorldComponentUpdate()	quiet
+MiliraImperium	MiliraImperium.RoyalTitlePermitWorker_CallWarship::OrderForceTarget(LocalTargetInfo)	send
+MiliraImperium	MiliraImperium.RoyalTitlePermitWorker_DropSkyFaller::OrderForceTarget(LocalTargetInfo)	send
+MiliraImperium	MiliraImperium.RoyalTitlePermitWorker_EMPStorm::OrderForceTarget(LocalTargetInfo)	send
+MiliraImperium	MiliraImperium.RoyalTitlePermitWorker_OrbitalStrike::OrderForceTarget(LocalTargetInfo)	send
+MiliraImperium	MiliraImperium.RoyalTitlePermitWorker_StunBlast::OrderForceTarget(LocalTargetInfo)	send
+MiliraImperium	MiliraImperium.RoyalTitlePermitWorker_Slicing::OrderForceTarget(LocalTargetInfo)	send
+MiliraImperium	MiliraImperium.MiliraImperiumConditionalEventManager::UpdatePendingDialogue()	quiet
+MiliraImperium	MiliraImperium.DialogueOptionComp_AbyssalGift::CompOnOptionSelected()	send
+MiliraImperium	MiliraImperium.DialogueOptionComp_StartRoyalTitleCeremony::CompOnOptionSelected()	send
+MiliraImperium	MiliraImperium.MiliraImperiumModSettingsDrawer::Release()	local
+MiliraImperium	MiliraImperium.MiliraImperiumModSettingsDrawer::ApplySettings()	local
+MiliraImperium	MiliraImperium.Comp_DeflectorShield::SetShieldColor(Color,Boolean)	echo
+MiliraImperium	MiliraImperium.MiliraImperiumSupportManager::TryUpgradeNetworkLevel()	wait
+AncotLibrary	AncotLibrary.RoyalTitlePermitWorker_DropPawn_join::OrderForceTarget(LocalTargetInfo)	send
+AncotLibrary	AncotLibrary.RoyalTitlePermitWorker_DropSkyFaller::OrderForceTarget(LocalTargetInfo)	send
+AncotLibrary	AncotLibrary.CompEmptyUniqueWeapon::<GetWeaponGizmos>b__10_0()	send
+AncotLibrary	AncotLibrary.Gizmo_TurretGun::<ProcessTargetingInput>b__11_0(LocalTargetInfo)	echo
+AncotLibrary	AncotLibrary.Gizmo_TurretGun::GizmoOnGUI(Vector2,Single,GizmoRenderParms)	store	AncotLibrary.CompTurretGun_Custom.forcedTarget
+AncotLibrary	AncotLibrary.Gizmo_TurretGunBuilding::<ProcessTargetingInput>b__12_0(LocalTargetInfo)	echo
+AncotLibrary	AncotLibrary.Gizmo_TurretGunBuilding::GizmoOnGUI(Vector2,Single,GizmoRenderParms)	store	AncotLibrary.CompTurretGun_Building.forcedTarget
+MilianModification	MilianModification.RoyalTitlePermitWorker_DropMilianComponent::OrderForceTarget(LocalTargetInfo)	send
+MilianModification	MilianModification.ITab_Pawn_MilianComponentResearch::GetResearchBill()	local
+MilianModification	MilianModification.ITab_Pawn_MilianComponentResearch::GetResearchBill()	store	MilianModification.MiliraGameComponent_MilianComponentRecipe.tmpResources
+MilianModification	MilianModification.ITab_Pawn_MilianComponentResearch::RemoveResearchBills()	send
+MilianModification	MilianModification.MiliraGameComponent_MilianComponentRecipe::GenerateRecipeDef(RecipeDef&)	echo
+MilianModification	MilianModification.MermeisterDialogUtility+<>c::<MermeisterDiaOption>b__5_1()	echo
+MilianModification	MilianModification.MermeisterDialogUtility+<>c::<RequestResearchAssistance>b__8_2()	echo
+MilianModification	MilianModification.MermeisterDialogUtility+<>c__DisplayClass8_1::<RequestResearchAssistance>b__3()	store	MilianModification.MermeisterDialogUtility.dialogAvailable
+MilianModification	MilianModification.PawnColumnWorker_MilianComponent+<>c__DisplayClass4_2::<DoCell>b__0()	send
+MilianModification	MilianModification.ITab_Pawn_MilianModification::get_ComponentSlotInRecipe()	store	MilianModification.CompModification.componentSlotInRecipe
+Milira	Milira.CompMilianHairSwitch::ChangeGraphic(Int32)	echo
+Milira	Milira.CompMilianHairSwitch::<CompGetGizmosExtra>b__18_1(Color)	echo
+AriandelLibrary	AriandelLibrary.ChoiceLetter_AriandelDialogue::TryCreateDialogueContext(DialogueContext&,String&)	local
+MiliraImperium	MiliraImperium.ChoiceLetter_MiliraRoyalTitleCeremony::TryCreateDialogueContext(DialogueContext&,String&)	local
+MiliraImperium	MiliraImperium.ChoiceLetter_MiliraVersionAnnouncement::TryCreateDialogueContext(DialogueContext&,String&)	local
+DynamicTradeInterface	DynamicTradeInterface.UserInterface.Window_DynamicTrade::SaveFilterAsPreset()	local
+LevelUp	LevelUp.LevelingAction_OverheadMessage::Execute(LevelingInfo)	local
+PLAMilira	PLAMilira.Building_PLAMilira_Apron::DrawStrikePreview(LocalTargetInfo)	local
+TraitRarityColors	TraitRarityColors.HarmonyPatch::DoPlaySettingsGlobalControls_PostFix(WidgetRow&,Boolean)	local
+AlienRace	AlienRace.AlienPartGenerator+AlienComp::set_ColorChannels(Dictionary`2)	echo
+NiceInventoryTab	NiceInventoryTab.CommandUtility::CommandCreate(Building_WorkTable,ThingDef,RecipeDef,ApparelLayerDef)	send
+NiceInventoryTab	NiceInventoryTab.CommandUtility::CommandCreate(Building_WorkTable,ThingDef,RecipeDef,ApparelLayerDef)	with	NiceInventoryTab.ITab_Pawn_Gear_Patch.lastPawn
+UsefulColonistBar	UsefulMarks.PawnLabelCustomColors_WorldComponent::SetMarkerDescription(Int32,String)	with	UsefulMarks.Dialog_EditMarkers.editBuffer

@@ -9,6 +9,20 @@ namespace RimCoop;
 /// <summary>Development only: does the game's own bookkeeping know every object once, and nothing that is gone?</summary>
 internal static class Integrity
 {
+    static readonly HashSet<int> missed = new(); static int frame;
+    /// <summary>The map holds everything that lies on it. Asked now and then while a test runs, to see what has happened just before.</summary>
+    internal static void Watch(Func<string> doing)
+    {
+        if (++frame % 15 != 0) return;
+        foreach (var map in Find.Maps)
+        {
+            var holds = new HashSet<Thing>((IEnumerable<Thing>)map.spawnedThings, ReferenceEqualityComparer.Instance);
+            foreach (var thing in map.listerThings.AllThings) if (!holds.Contains(thing) && missed.Add(thing.thingIDNumber)) RimCoopMod.Say($"BOOKKEEPING the map does not hold {thing} at {thing.Position}, held by {thing.holdingOwner?.Owner.ToStringSafe() ?? "nobody"}, map {map.Index}, frame {frame}: {doing()}");
+        }
+    }
+
+    /// <summary>Something is wrong that must never be. A sleeping mechanoid that the list of pawns has not is no such thing, that is so on the host too.</summary>
+    internal static bool Bad { get; private set; }
     internal static string Look()
     {
         var found = new List<string>();
@@ -17,13 +31,15 @@ internal static class Integrity
         foreach (var map in Find.Maps)
         {
             var spawned = new HashSet<Thing>(map.listerThings.AllThings, ReferenceEqualityComparer.Instance);
+            var holds = new HashSet<Thing>((IEnumerable<Thing>)map.spawnedThings, ReferenceEqualityComparer.Instance);
+            Say("the map does not hold", map.listerThings.AllThings.Where(t => !holds.Contains(t)));
             void Only(string what, IEnumerable<Thing?> things)
             {
                 var all = things.Where(t => t != null).Cast<Thing>().ToList();
                 Say($"{what} knows what is not there", all.Where(t => !spawned.Contains(t)));
                 Say($"{what} has twice", all.GroupBy(t => t, ReferenceEqualityComparer.Instance).Where(g => g.Count() > 1).Select(g => g.Key));
             }
-            Say("spawned with the same number", map.listerThings.AllThings.GroupBy(t => t.thingIDNumber).Where(g => g.Count() > 1).Select(g => (object)g.First()));
+            Say("spawned with the same number", map.listerThings.AllThings.Where(t => t is not Mote).GroupBy(t => t.thingIDNumber).Where(g => g.Count() > 1).Select(g => (object)g.First()));
             Say("not really spawned", map.listerThings.AllThings.Where(t => !t.Spawned || t.Map != map));
             Only("drawing", map.dynamicDrawManager.drawThings.Where(t => t is not Mote));
             Say("drawing has not", map.listerThings.AllThings.Where(t => t.def.drawerType is DrawerType.RealtimeOnly or DrawerType.MapMeshAndRealTime && !map.dynamicDrawManager.drawThings.Contains(t)));
@@ -52,6 +68,7 @@ internal static class Integrity
                 }
             }
         }
+        Bad = found.Any(f => !f.StartsWith("list of pawns has not", StringComparison.Ordinal));
         return found.Count == 0 ? "bookkeeping is clean" : $"BOOKKEEPING {found.Count}: {string.Join("\n    ", found.Take(25))}";
     }
 }

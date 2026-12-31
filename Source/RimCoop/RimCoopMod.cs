@@ -10,7 +10,7 @@ public sealed class RimCoopMod : Mod
 
     public RimCoopMod(ModContentPack content) : base(content)
     {
-        Orders.ReadList();
+        Orders.FindMods(); Orders.ReadList(); Orders.SearchMods();
         new Harmony("rimcoop.core").PatchAll(typeof(RimCoopMod).Assembly);
         Settings = GetSettings<RimCoopSettings>();
         Say("loaded, protocol " + Net.Protocol);

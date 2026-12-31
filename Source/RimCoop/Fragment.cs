@@ -47,6 +47,17 @@ internal static class Fragment
         return stream.ToArray();
     }
 
+    static readonly List<Action> later = new();
+    /// <summary>Some mods finish loading a building a moment later, when it has been put on the map. Here that is after the whole message. The game's own ships only want to move the camera, which is not wanted here at all.</summary>
+    [HarmonyPatch(typeof(LongEventHandler), nameof(LongEventHandler.ExecuteWhenFinished))]
+    static class NotYet { static bool Prefix(Action __0) { if (!Loading || __0.Method.Module == typeof(Thing).Module) return true; later.Add(__0); return false; } }
+    internal static void FinishLater()
+    {
+        if (later.Count == 0) return;
+        var now = later.ToArray(); later.Clear();
+        foreach (var act in now) try { act(); } catch (Exception e) { RimCoopMod.Complain($"could not finish {act.Method.DeclaringType}::{act.Method.Name}: {e}"); }
+    }
+
     struct Place { internal Thing Thing; internal sbyte Map; internal IntVec3 Pos; internal Rot4 Rot; }
     static readonly List<Place> places = new();
     static readonly Dictionary<Pawn, Dictionary<Type, IExposable>> trackers = new();
@@ -58,6 +69,7 @@ internal static class Fragment
     static readonly Queue<IExposable> into = new();
     /// <summary>The host rebuilds something of the guest's: it must never write into its own objects.</summary>
     static bool copying;
+    internal static bool Copying => copying;
 
     internal static IExposable? LoadCopy(byte[] xml)
     {
@@ -82,6 +94,7 @@ internal static class Fragment
         if (copying) foreach (XmlNode child in document.DocumentElement!.ChildNodes) foreach (string label in new[] { "targetA", "targetB", "targetC" })
             if (child[label]?.InnerText is { } id && id.StartsWith("Thing_") && Known.Resolve(id) is null or Thing { Destroyed: true } and not Pawn) throw new RemoteHand.Refusal("RimCoop.Changed");
         places.Clear(); trackers.Clear(); mechGroups.Clear(); into.Clear();
+        KeptParts.Clear(); Unknown.Clear(); ends.Clear();
         if (targets != null) foreach (var target in targets) into.Enqueue(target);
         Loading = true;
         // Much of the game asks this to tell loading from things that really happen: no letters, no
@@ -92,7 +105,7 @@ internal static class Fragment
             Scribe.loader.curXmlParent = document.DocumentElement;
             Scribe.mode = LoadSaveMode.LoadingVars;
             foreach (XmlNode child in document.DocumentElement!.ChildNodes)
-                if (ScribeExtractor.SaveableFromNode<IExposable>(child, null) is { } item) loaded.Add(item);
+                if (ScribeExtractor.SaveableFromNode<IExposable>(child, null) is { } item) { loaded.Add(item); ends.Add((item, Scribe.loader.crossRefs.loadIDs.idsRead.Count, Scribe.loader.crossRefs.loadIDs.idListsRead.Count)); }
             foreach (var place in places)
             { place.Thing.mapIndexOrState = place.Map; place.Thing.positionInt = place.Pos; place.Thing.rotationInt = place.Rot; }
             beforeLinking?.Invoke(loaded);
@@ -103,7 +116,7 @@ internal static class Fragment
             foreach (var pawn in pawns) if (pawn.ageTracker != null) _ = pawn.ageTracker.CurLifeStageIndex;
         }
         catch { Scribe.loader.ForceStop(); throw; }
-        finally { Current.programStateInt = state; Loading = false; node = null; places.Clear(); trackers.Clear(); mechGroups.Clear(); into.Clear(); }
+        finally { Current.programStateInt = state; Loading = false; node = null; places.Clear(); trackers.Clear(); mechGroups.Clear(); into.Clear(); ends.Clear(); KeptParts.Clear(); Twins.Clear(); }
         return loaded;
     }
 
@@ -122,10 +135,24 @@ internal static class Fragment
         foreach (var record in refs.loadIDs.idsRead.Values) Offer(record.targetLoadID);
         foreach (var record in refs.loadIDs.idListsRead.Values)
             if (record.targetLoadIDs != null) foreach (var id in record.targetLoadIDs) Offer(id);
+        if (copying) return;
+        // They are listed in the order in which they were read, so the numbers tell which object they belong to.
+        int which = 0, n = 0;
+        foreach (var record in refs.loadIDs.idsRead.Values) { n++; while (which < ends.Count - 1 && n > ends[which].Singles) which++; Miss(record.targetLoadID); }
+        which = n = 0;
+        foreach (var record in refs.loadIDs.idListsRead.Values) { n++; while (which < ends.Count - 1 && n > ends[which].Lists) which++; if (record.targetLoadIDs != null) foreach (var id in record.targetLoadIDs) Miss(id); }
+        // Everybody has a new job every few seconds, and it comes with whoever has it.
+        void Miss(string? id) { if (ends.Count > 0 && id != null && !own.Contains(id) && known.TryGetValue(id, out var found) && found == null && !id.StartsWith("Job_", StringComparison.Ordinal)) Unknown.Add((ends[which].Root, id)); }
     }
 
+    /// <summary>On a guest: what the last message names and this game has not got, with the object of the message that names it.</summary>
+    internal static readonly List<(IExposable Root, string Name)> Unknown = new();
+    static readonly List<(IExposable Root, int Singles, int Lists)> ends = new();
+
+    // Not what every thing has: who holds it is not a part of it, and a pawn of a mod with a container of its own would have been loaded over all that the map holds.
+    // Nor what has an ID, such as its faction and its group.
     static readonly FieldInfo[] trackerFields = typeof(Pawn).GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)
-        .Where(f => typeof(IExposable).IsAssignableFrom(f.FieldType) && f.FieldType.IsClass &&
+        .Where(f => f.DeclaringType == typeof(Pawn) && typeof(IExposable).IsAssignableFrom(f.FieldType) && f.FieldType.IsClass && !typeof(ILoadReferenceable).IsAssignableFrom(f.FieldType) && !typeof(ThingOwner).IsAssignableFrom(f.FieldType) &&
             !typeof(Thing).IsAssignableFrom(f.FieldType) && !typeof(Name).IsAssignableFrom(f.FieldType)).ToArray();
 
     static IExposable? Existing(Type type, object[]? args)
@@ -157,7 +184,8 @@ internal static class Fragment
         // They are only added and removed at the end of the list.
         if (type == typeof(RimWorld.MechanitorControlGroup) && args is [RimWorld.Pawn_MechanitorTracker keeper]) return mechGroups.TryGetValue(keeper, out var left) && left.Count > 0 ? left.Dequeue() : null;
         if (type == typeof(AutoSlaughterConfig) && Limits != null) { string? animal = node?["animal"]?.InnerText; return Limits.Find(l => l.animal?.defName == animal); }
-        return node != null ? Known.Existing(type, node) : null;
+        if (node == null) return null;
+        return Known.Existing(type, node) ?? (Known.IsNumbered(type) ? null : KeptParts.Find(Scribe.loader.curParent, type, node));
     }
 
     /// <summary>Out of the list of whatever holds it, without any of what the game does when something is taken out.</summary>
@@ -189,19 +217,48 @@ internal static class Fragment
     }
 
     [HarmonyPatch(typeof(BackCompatibility), nameof(BackCompatibility.GetBackCompatibleType))]
-    static class SeeNode { static void Postfix(XmlNode __2) { if (Loading) node = __2; } }
+    static class SeeNode { static void Postfix(XmlNode __2) { if (Loading || Session.IsReplica) node = __2; } }
+
+    static readonly Dictionary<Type, ConstructorInfo?> odd = new();
+    /// <summary>
+    /// A few classes of mods cannot be made the way the game makes them while loading, because the constructor for it
+    /// is missing. Their pawn would lose all it has of that kind. Null when the game can do it itself.
+    /// </summary>
+    static IExposable? Make(Type type, object[]? args)
+    {
+        if (args is not { Length: > 0 } || type.Module == typeof(Thing).Module || type.IsAbstract) return null;
+        if (!odd.TryGetValue(type, out var other))
+        {
+            var all = type.GetConstructors(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+            bool Fits(ConstructorInfo c, bool exactly) { var p = c.GetParameters(); return (exactly ? p.Length == args.Length : p.Length > args.Length) && args.Select((a, i) => a == null ? !p[i].ParameterType.IsValueType : p[i].ParameterType.IsInstanceOfType(a)).All(fits => fits); }
+            odd[type] = other = all.Any(c => Fits(c, true)) ? null : all.Where(c => Fits(c, false)).OrderBy(c => c.GetParameters().Length).FirstOrDefault();
+        }
+        if (other == null) return null;
+        var values = other.GetParameters().Select((p, i) => i < args.Length ? args[i] : typeof(Def).IsAssignableFrom(p.ParameterType) && node?["def"]?.InnerText is { } name ? GenDefDatabase.GetDefSilentFail(p.ParameterType, name) : p.ParameterType.IsValueType ? Activator.CreateInstance(p.ParameterType) : null).ToArray();
+        try { return (IExposable)other.Invoke(values); } catch { return null; }
+    }
 
     [HarmonyPatch(typeof(ScribeExtractor), "CreateInstance")]
     static class ReuseInstance
     {
         static bool Prefix(Type __0, object[] __1, ref IExposable __result)
         {
-            if (!Loading) return true;
-            if (Existing(__0, __1) is not { } existing) { Created++; return true; }
+            if (!Loading) return !Session.IsReplica || (__result = Make(__0, __1)!) == null;
+            if (Existing(__0, __1) is not { } existing) { Created++; return (__result = Make(__0, __1)!) == null; }
             Reused++;
+            if (existing is Piece { Of: { } real }) KeptParts.Remember(existing, real); else KeptParts.Remember(existing);
             __result = existing;
             return false;
         }
+        /// <summary>The order of a machine from another mod, for example: whoever adds it on the host also tells it where it stands.</summary>
+        static void Postfix(IExposable __result)
+        {
+            if (!Loading || copying || __result == null) return;
+            var type = __result.GetType();
+            if (!settles.TryGetValue(type, out var settle)) settles[type] = settle = type.Module != typeof(Thing).Module && __result is not (Thing or ThingComp or RimWorld.Planet.WorldObject) ? AccessTools.DeclaredMethod(type, "PostSpawnSetup", Type.EmptyTypes) : null;
+            if (settle != null) later.Add(() => settle.Invoke(__result, null));
+        }
+        static readonly Dictionary<Type, MethodInfo?> settles = new();
     }
 
     /// <summary>

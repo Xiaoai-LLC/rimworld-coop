@@ -3,9 +3,12 @@
 # -Solo: only the host's game, without anybody joining, to compare the speed.
 # -Far "30 0.5 20": the guests are 30 ms away in each direction, 0.5% gets lost, and the line carries 20 Mbit per second (tools/Relay).
 # -Save FILE: the host opens a copy of this save instead of a new colony.
+# -Mods FILE: more mods for everybody, one package ID per line, in this order between the game and RimCoop.
+# -GuestMods FILE: the guests have these instead, to see how they are turned away.
+# The environment variable RIMWORLD_GAME names another folder with the game, for example a copy whose Mods folder links to the workshop's, for when Steam does not run.
 # {n} in the arguments of the guests is the number of the guest: 1, 2, ... The last one can get more arguments than the others.
 param([int]$Seconds = 10, [int]$Port = 27100, [int]$Timeout = 100, [string]$Run = '', [int]$Guests = 1, [int]$Stagger = 0, [string[]]$LastArgs = @(),
-      [string]$Game = 'E:\SteamLibrary\steamapps\common\RimWorld', [string[]]$HostArgs = @(), [string[]]$GuestArgs = @(), [switch]$Windowed, [switch]$Again, [string]$Save = '', [switch]$Solo, [string]$Far = '')
+      [string]$Game = $(if ($env:RIMWORLD_GAME) { $env:RIMWORLD_GAME } else { 'E:\SteamLibrary\steamapps\common\RimWorld' }), [string[]]$HostArgs = @(), [string[]]$GuestArgs = @(), [switch]$Windowed, [switch]$Again, [string]$Save = '', [switch]$Solo, [string]$Far = '', [string]$Mods = '', [string]$GuestMods = '')
 $ErrorActionPreference = 'Stop'
 $HostArgs = @($HostArgs -split ','); $GuestArgs = @($GuestArgs -split ','); $LastArgs = @($LastArgs -split ',')
 $names = @(@('guest') + @(2..8 | ForEach-Object { "guest$_" }) | Select-Object -First $Guests)
@@ -15,14 +18,16 @@ if (-not (Test-Path $link)) {
     New-Item -ItemType Directory -Force (Join-Path $Game 'Mods') | Out-Null
     New-Item -ItemType Junction -Path $link -Target (Join-Path $root 'Mod') | Out-Null
 }
-$mods = 'brrainz.harmony','ludeon.rimworld','ludeon.rimworld.royalty','ludeon.rimworld.ideology','ludeon.rimworld.biotech','ludeon.rimworld.anomaly','ludeon.rimworld.odyssey','rimcoop.core'
+$basic = 'brrainz.harmony','ludeon.rimworld','ludeon.rimworld.royalty','ludeon.rimworld.ideology','ludeon.rimworld.biotech','ludeon.rimworld.anomaly','ludeon.rimworld.odyssey'
+function Get-Active([string]$File) { @($basic) + @(if ($File) { Get-Content -LiteralPath $File -Encoding UTF8 | ForEach-Object { $_.Trim() } | Where-Object { $_ -and $_ -notlike '#*' -and $basic -notcontains $_ } }) + @('rimcoop.core') }
 $version = (Get-Content (Join-Path $Game 'Version.txt') -TotalCount 1).Trim()
 function Start-Game([string]$Name, [string[]]$More) {
     $dir = Join-Path $data $Name; $config = Join-Path $dir 'Config'
     New-Item -ItemType Directory -Force $config | Out-Null
     Remove-Item (Join-Path $dir 'end.xml'), (Join-Path $dir 'result.txt'), (Join-Path $dir 'stdout.txt') -ErrorAction SilentlyContinue
-    $list = ($mods | ForEach-Object { "    <li>$_</li>" }) -join "`n"
-    $known = ($mods | Where-Object { $_ -like 'ludeon.rimworld.*' } | ForEach-Object { "    <li>$_</li>" }) -join "`n"
+    $active = Get-Active $(if ($GuestMods -and $Name -ne 'host') { $GuestMods } else { $Mods })
+    $list = ($active | ForEach-Object { "    <li>$_</li>" }) -join "`n"
+    $known = ($active | Where-Object { $_ -like 'ludeon.rimworld.*' } | ForEach-Object { "    <li>$_</li>" }) -join "`n"
     [IO.File]::WriteAllText((Join-Path $config 'ModsConfig.xml'), "<?xml version=`"1.0`" encoding=`"utf-8`"?>`n<ModsConfigData>`n  <version>$version</version>`n  <activeMods>`n$list`n  </activeMods>`n  <knownExpansions>`n$known`n  </knownExpansions>`n</ModsConfigData>")
     Start-Process (Join-Path $Game 'RimWorld.exe') -WorkingDirectory $Game -PassThru -WindowStyle $(if ($Windowed) { 'Normal' } else { 'Hidden' }) `
         -ArgumentList (@(if ($Windowed) { @('-coopshots','-WindowSize=1280,720',"-WindowPos=$(@{ host = '0,30'; guest = '1280,30'; guest2 = '0,750'; guest3 = '1280,750' }[$Name])") } else { '-Headless', '-WindowSize=1280,720' }) + @('-NoCrashDialog',"-savedatafolder=$dir","-cooptest=$Seconds") + $More) `

@@ -19,6 +19,8 @@ namespace RimCoop;
 public sealed class Piece : IExposable
 {
     internal Action? Look;
+    /// <summary>Whose fields they are.</summary>
+    internal object? Of;
     public void ExposeData() => Look?.Invoke();
 }
 
@@ -74,7 +76,7 @@ internal static class PartSync
         {
             if (xml == null) return;
             Before?.Invoke();
-            try { Fragment.Load(xml, targets: new[] { new Piece { Look = Look } }); } finally { After?.Invoke(); }
+            try { LateNames.Came(Index, Map?.uniqueID ?? -1, Fragment.Load(xml, targets: new[] { new Piece { Look = Look, Of = Owner?.Invoke() } }), _ => ""); } finally { After?.Invoke(); }
         }
     }
 
@@ -93,6 +95,7 @@ internal static class PartSync
             var items = new Dictionary<string, T>(); foreach (var item in before) items[Id(item)] = item;
             var loaded = xml == null ? new List<T>() : Fragment.Load(xml, fresh => { if (Link != null) foreach (var one in fresh.OfType<T>()) Link(one); }).OfType<T>().ToList();
             foreach (var one in loaded) items[Id(one)] = one;
+            if (xml != null) LateNames.Came(Index, Map?.uniqueID ?? -1, loaded.OfType<IExposable>(), one => one is T item ? Id(item) : "");
             var now = new List<T>();
             foreach (var id in order ?? before.Select(Id).Concat(loaded.Select(Id)).Distinct().ToList())
                 if (items.TryGetValue(id, out var item)) now.Add(item); else Missing.Add($"{Name} {id}");
@@ -140,8 +143,9 @@ internal static class PartSync
         AddWhole("ending", 2, () => game.gameEnder, () => game.gameEnder.ExposeData());
         AddWhole("storyteller", 5, () => game.storyteller, () => game.storyteller.ExposeData(), Specials.DifficultyMayDiffer);
         AddWhole("watcher", 20, () => game.storyWatcher, () => game.storyWatcher.ExposeData());
-        AddMany("factions", 3, () => world.factionManager.allFactions, f => f.loadID.ToString(), (now, _, _, _) => { Fill(world.factionManager.allFactions, now); world.factionManager.RecacheFactions(); ColoredText.ClearCache(); }, owner: () => world.factionManager);
+        // A faction needs what it believes in as soon as it is there.
         AddMany("ideos", 5, () => world.ideoManager.ideos, i => i.id.ToString(), (now, _, _, _) => Fill(world.ideoManager.ideos, now), owner: () => world.ideoManager);
+        AddMany("factions", 3, () => world.factionManager.allFactions, f => f.loadID.ToString(), (now, _, _, _) => { Fill(world.factionManager.allFactions, now); world.factionManager.RecacheFactions(); ColoredText.ClearCache(); }, owner: () => world.factionManager);
         AddWhole("ideology", 5, () => world.ideoManager, () =>
         {
             Scribe_Values.Look(ref world.ideoManager.classicMode, "classicMode"); Scribe_Collections.Look(ref world.ideoManager.selectedStyleCategories, "styles", LookMode.Def);
@@ -149,7 +153,7 @@ internal static class PartSync
         }, Specials.StylesChanged);
         AddWhole("history", 30, () => game.history, () => LookHistory(game.history));
         AddMany("tales", 60, () => game.taleManager.tales, t => t.GetUniqueLoadID(), (now, _, _, _) => Fill(game.taleManager.tales, now));
-        AddMany("playlog", 5, () => game.playLog.entries, e => e.GetUniqueLoadID(), (now, _, _, _) => Fill(game.playLog.entries, now));
+        AddMany("playlog", 5, () => game.playLog.entries, e => e.GetUniqueLoadID(), (now, fresh, _, _) => { Fill(game.playLog.entries, now); ModHelp.Said(fresh); });
         AddMany("battles", 3, () => game.battleLog.battles, b => b.GetUniqueLoadID(), (now, _, _, _) => { Fill(game.battleLog.battles, now); game.battleLog.cachedActiveEntries = null; });
         AddMany("ships", 3, () => game.transportShipManager.ships, s => s.GetUniqueLoadID(), (now, _, _, _) => Fill(game.transportShipManager.ships, now), owner: () => game.transportShipManager);
         AddWhole("xenogerms", 5, () => game.customXenogermDatabase, () => game.customXenogermDatabase.ExposeData());
@@ -337,6 +341,12 @@ internal static class PartSync
 
     internal static void End() { parts.Clear(); units.Clear(); at = 0; Missing.Clear(); }
 
+    /// <summary>Somebody has just opened the world. Components of other mods may have started anew there, with dice of their own, and nothing would tell the host.</summary>
+    internal static void Again()
+    {
+        foreach (var unit in units) if (unit.Part is Whole { Owner: { } owner } && owner()?.GetType().Module is { } home && home != typeof(Thing).Module) unit.Force = unit.Hurry = true;
+    }
+
     static void Refresh(Part part)
     {
         int n = 0; bool same = true;
@@ -384,6 +394,8 @@ internal static class PartSync
     {
         if (parts.Count == 0) return;
         foreach (var part in parts) if (!Left(part)) Refresh(part);
+        // Every faction remembers what it thinks of every other, so a new one changes them all, and nobody there can do without.
+        foreach (var part in parts) if (part.OrderChanged && part.Name == "factions") foreach (var unit in part.Units.Values) unit.Hurry = true;
         long start = Stopwatch.GetTimestamp(); var due = new Dictionary<Part, List<byte[]>>();
         void Look(Unit unit)
         {
@@ -413,7 +425,25 @@ internal static class PartSync
         foreach (var part in parts)
         {
             due.TryGetValue(part, out var items);
-            if (items == null && !part.OrderChanged) continue;
+            if (items != null || part.OrderChanged) Post(net, part, items);
+        }
+    }
+
+    /// <summary>What goes out next names something in this component of the game.</summary>
+    /// <param name="again">And the component names what goes out next.</param>
+    internal static void SendNow(Net net, Type component, bool again)
+    {
+        if (units.Find(u => u.Part is Whole { Owner: { } owner } && component.IsInstanceOfType(owner())) is not { } unit) return;
+        byte[] xml; bool changed;
+        try { xml = Measure(unit, out changed); } catch (Exception e) when (e is not InvalidOperationException) { RimCoopMod.Complain($"cannot save {unit.Part.Name} {unit.Id}: {e}"); return; }
+        if (changed || unit.Force) { Learn(unit); Post(net, unit.Part, new List<byte[]> { xml }); }
+        // By then the new thing has come, and also whatever else the component names.
+        unit.Force = again; if (again) { unit.Hurry = true; unit.HoldUntil = Stopwatch.GetTimestamp() + (long)(0.3 * Stopwatch.Frequency); }
+    }
+
+    static void Post(Net net, Part part, List<byte[]>? items)
+    {
+        {
             var order = part.OrderChanged ? part.Order : null; part.OrderChanged = false;
             var body = new MemoryStream();
             using (var w = new BinaryWriter(body, Encoding.UTF8, leaveOpen: true))
@@ -488,6 +518,13 @@ internal static class PartSync
         }
     }
 
+    /// <summary>A guest lacked something that this names.</summary>
+    internal static void Again(int index, int map, string id)
+    {
+        if (index < 0 || index >= parts.Count || (parts[index].Map?.uniqueID ?? -1) != map || !parts[index].Units.TryGetValue(id, out var unit)) return;
+        unit.Force = unit.Hurry = true;
+    }
+
     // ---- replica
 
     internal static void BeginReplica() { End(); Build(); }
@@ -501,7 +538,7 @@ internal static class PartSync
         if (r.ReadBoolean()) xml = r.ReadBytes(r.ReadInt32());
         if (index >= parts.Count || (parts[index].Map?.uniqueID ?? -1) != map) throw new InvalidDataException($"part {index} of map {map}");
         LastApplied = parts[index].Name;
-        try { parts[index].Apply(order, xml); Applied++; Derived.PartApplied(parts[index].Name, parts[index].Map); }
+        try { var marks = Marks.Before(parts[index].Owner?.Invoke()); parts[index].Apply(order, xml); Marks.After(marks); Applied++; Derived.PartApplied(parts[index].Name, parts[index].Map); }
         catch (Exception e) { ThingSync.Failures++; RimCoopMod.Complain($"could not update {parts[index].Name}: {e}"); }
         foreach (var (where, cell) in dirtyLater) where.mapDrawer.MapMeshDirty(cell, MapMeshFlagDefOf.Plan);
         dirtyLater.Clear();

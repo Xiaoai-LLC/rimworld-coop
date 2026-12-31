@@ -306,6 +306,7 @@ RimWorld.RoyalTitlePermitWorker_CallShuttle::OrderForceTarget(LocalTargetInfo)
 RimWorld.RoyalTitlePermitWorker_DropResources::CallResourcesToCaravan(Pawn,Faction,Boolean)
 RimWorld.RoyalTitlePermitWorker_DropResources::OrderForceTarget(LocalTargetInfo)
 RimWorld.RoyalTitlePermitWorker_OrbitalStrike::OrderForceTarget(LocalTargetInfo)
+RimWorld.RoyalTitlePermitWorker_Targeted::OrderForceTarget(LocalTargetInfo)
 RimWorld.ShipCountdown::CancelCountdown()
 RimWorld.ShipJob_Wait::<GetJobGizmos>b__12_0()
 RimWorld.ShipJob_Wait::<GetJobGizmos>b__12_1()
@@ -365,6 +366,7 @@ Verse.ThingFilter::set_AllowedHitPointsPercents(FloatRange)	echo
 Verse.ThingFilter::set_AllowedMentalBreakChance(FloatRange)	echo
 Verse.ThingFilter::set_AllowedQualityLevels(QualityRange)	echo
 Verse.ThingOwner::TryDrop(Thing,IntVec3,Map,ThingPlaceMode,Int32,Thing&,Action`2,Predicate`1)	wait
+Verse.ThingOwner::TryDrop(Thing,IntVec3,Map,ThingPlaceMode,Thing&,Action`2,Predicate`1,Boolean)	wait
 Verse.UnfinishedThing::<GetGizmos>b__28_0()
 Verse.Verb::TryStartCastOn(LocalTargetInfo,LocalTargetInfo,Boolean,Boolean,Boolean,Boolean)	true
 Verse.WorldComponent_GravshipController::AbortLanding()

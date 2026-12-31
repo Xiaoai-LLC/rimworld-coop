@@ -49,8 +49,7 @@ internal static class Session
     static bool GameReady => Current.ProgramState == ProgramState.Playing && Current.Game != null && !LongEventHandler.AnyEventNowOrWaiting;
 
     /// <summary>Both games must agree on this, or a save from one does not mean the same in the other.</summary>
-    static string Fingerprint => VersionControl.CurrentVersionStringWithRev + "|" +
-        Orders.ListHash.ToString("x8") + "|" + string.Join(",", ModsConfig.ActiveModsInLoadOrder.Select(m => m.PackageId.ToLowerInvariant()));
+    static string Fingerprint { get { Orders.FinishMods(); return VersionControl.CurrentVersionStringWithRev + "|" + Orders.ListHash.ToString("x8") + "|" + ModCheck.AllDefs.ToString("x8"); } }
 
     internal static event Action<bool, StateHash, StateHash>? Joined;
 
@@ -100,7 +99,7 @@ internal static class Session
         net.Connected += peer => guests.Add(new Guest(peer));
         net.Disconnected += (peer, why) => { if (guests.Find(g => g.Peer == peer) is { } guest) GoneAway(guest, why); };
         Me = 0; players = new() { new Player(0, Player.Free(Player.OwnName, 0, Array.Empty<Player>())) };
-        Stage = Stage.HostWaiting;
+        Stage = Stage.HostWaiting; Upkeep.Arm(); DefParts.Prepare();
         UnityEngine.Application.runInBackground = true;
         RimCoopMod.Say($"hosting on UDP {port}");
     }
@@ -135,7 +134,7 @@ internal static class Session
         Leave(null); LastError = null;
         net = Net.Join(address, port);
         Wire(net);
-        net.Connected += _ => net?.Send(Msg.Hello, w => { w.Write(Net.Protocol); w.Write(Fingerprint); w.Write(Player.OwnName); });
+        net.Connected += _ => net?.Send(Msg.Hello, w => { w.Write(Net.Protocol); w.Write(Fingerprint); w.Write(Player.OwnName); ModCheck.Write(w); });
         net.Disconnected += (_, why) => Leave(why == "RemoteConnectionClose" ? "RimCoop.WhyHostLeft" : "RimCoop.WhyLost");
         Stage = Stage.Joining; joiningAt = Stopwatch.GetTimestamp();
         // The game stops when another window is in front, unless the player has set it otherwise, and then it would never finish joining.
@@ -150,7 +149,7 @@ internal static class Session
         if (IsReplica) { abandoned = true; goToMenu |= toMenu; }
         if (why != null && Stage != Stage.Off) endedBecause = why;
         net?.Dispose(); net = null; arrived = null; coming = false; slices = Array.Empty<byte[]?>(); comingFrom = comingCount = 0; leaving.Clear(); early.Clear(); guests.Clear(); players = new(); Me = 0; Generation = 0; Pointers.Reset();
-        EndSync(); Known.Clear(); view = null;
+        EndSync(); Known.Clear(); view = null; StackLimits.PutBack(); Upkeep.Reset();
         SyncMs = ThingMs = MapMs = ZoneMs = PartMs = MotionMs = SyncFirstMs = SyncWorstMs = ApplyMs = ApplyWorstMs = 0; SyncFrames = SyncSlow = 0;
         if (why != null) { LastError = why; RimCoopMod.Say("session ended, " + why); }
         // What the player has chosen counts again.
@@ -160,7 +159,7 @@ internal static class Session
 
     static void EndSync()
     {
-        ThingSync.End(); MapSync.End(); ZoneSync.End(); PartSync.End(); Refresh.End(); PawnMotion.Reset(); Screens.Reset(); SharedDialogs.Reset(); RemoteOpen.Reset(); Specials.Reset();
+        ThingSync.End(); MapSync.End(); ZoneSync.End(); PartSync.End(); Refresh.End(); PawnMotion.Reset(); Screens.Reset(); SharedDialogs.Reset(); RemoteOpen.Reset(); Specials.Reset(); PlacesPromised.Reset(); OnceOnly.Reset(); Conditions.Reset(); LateNames.Forget();
         late.Clear(); mapsSent.Clear(); holding = false; settledAt = 0;
     }
 
@@ -188,9 +187,9 @@ internal static class Session
         }
     };
 
-    static void Refuse(Guest guest, string why)
+    static void Refuse(Guest guest, string why, Action<BinaryWriter>? more = null)
     {
-        SendTo(guest, Msg.Refuse, w => w.Write(why));
+        SendTo(guest, Msg.Refuse, w => { w.Write(why); more?.Invoke(w); });
         guest.RefusedAt = Stopwatch.GetTimestamp(); guest.Holds = false; guest.Wants = false;
     }
 
@@ -205,8 +204,8 @@ internal static class Session
             if (Stage == Stage.Playing && GameReady) { Commands.AfterDrawing(); Orders.Flush(over: true); Intents.Hold(); }
             long start = Stopwatch.GetTimestamp(); long before = Got;
             Listen();
-            if (Stage == Stage.Playing) { Screens.Show(); Screens.SelectWanted(); }
-            if (Stage is Stage.Playing or Stage.HostPlaying && GameReady) Specials.Frame();
+            if (Stage == Stage.Playing) { ThingSync.SendStrangersAway(); Screens.Show(); Screens.SelectWanted(); }
+            if (Stage is Stage.Playing or Stage.HostPlaying && GameReady) { Specials.Frame(); Marks.Frame(); }
             // Any of them can start something that takes the game a while, like a new map, and the next has to wait for that.
             while (late.Count > 0 && Stage == Stage.HostPlaying && GameReady)
             {
@@ -256,7 +255,7 @@ internal static class Session
     internal static void Listen()
     {
         bool before = Orders.Applying; Orders.Applying = true;
-        try { net?.Poll(); } finally { Orders.Applying = before; }
+        try { net?.Poll(); Fragment.FinishLater(); if (Stage == Stage.Playing && GameReady && !LongEventHandler.AnyEventNowOrWaiting) { Upkeep.Frame(); LateNames.Frame(net!); } } finally { Orders.Applying = before; }
     }
 
     static void TellTheEnd()
@@ -275,17 +274,18 @@ internal static class Session
         switch (kind)
         {
             case Msg.Hello when guest.Player == null:
-                int protocol = body.ReadInt32(); string theirs = body.ReadString();
-                string? refuse = protocol != Net.Protocol ? "RimCoop.WhyVersion" : theirs != Fingerprint ? "RimCoop.WhyMods" : players.Count >= Net.MaxPlayers ? "RimCoop.WhyFull" : null;
-                if (refuse != null) { Refuse(guest, refuse); RimCoopMod.Say($"refused a guest: {refuse}\n  host:  {Fingerprint}\n  guest: {theirs}"); return; }
+                int protocol = body.ReadInt32(); string theirs = body.ReadString(), name = protocol == Net.Protocol ? body.ReadString() : "";
+                bool sameMods = protocol != Net.Protocol || ModCheck.Same(ModCheck.Own, ModCheck.Read(body));
+                string? refuse = protocol != Net.Protocol ? "RimCoop.WhyVersion" : theirs.Split('|')[0] != Fingerprint.Split('|')[0] ? "RimCoop.WhyGame" : !sameMods ? "RimCoop.WhyMods" : theirs != Fingerprint ? "RimCoop.WhyDefs" : players.Count >= Net.MaxPlayers ? "RimCoop.WhyFull" : null;
+                if (refuse != null) { Refuse(guest, refuse, refuse == "RimCoop.WhyMods" ? ModCheck.Write : null); RimCoopMod.Say($"refused a guest: {refuse}\n  host:  {Fingerprint}\n  guest: {theirs}"); return; }
                 byte free = 1; while (players.Exists(p => p.Number == free)) free++;
-                guest.Player = new Player(free, Player.Free(body.ReadString(), free, players));
+                guest.Player = new Player(free, Player.Free(name, free, players));
                 players = players.Append(guest.Player).OrderBy(p => p.Number).ToList(); TellPlayers();
                 guest.Wants = true; guest.WantsAt = Stopwatch.GetTimestamp();
                 break;
             case Msg.Ready when guest.HasWorld && body.ReadUInt16() == guest.Generation:
                 var loaded = StateHash.Read(body);
-                guest.Ready = true;
+                guest.Ready = true; PartSync.Again();
                 if (!guest.Welcomed)
                 {
                     guest.Welcomed = true; Messages.Message("RimCoop.PlayerJoined".Translate(guest.Player!.Name), MessageTypeDefOf.PositiveEvent, historical: false);
@@ -305,6 +305,7 @@ internal static class Session
                 else TakeOrder(guest, number, body);
                 break;
             case Msg.Pointer when guest.Player != null && Stage == Stage.HostPlaying: Pointers.HearOne(guest.Player.Number, body); break;
+            case Msg.Again when guest.HasWorld && Stage == Stage.HostPlaying: LateNames.Hear(body); break;
         }
     }
 
@@ -313,14 +314,17 @@ internal static class Session
     {
         switch (kind)
         {
-            case Msg.Refuse: Leave(body.ReadString()); break;
+            case Msg.Refuse:
+                string why = body.ReadString(); var others = why == "RimCoop.WhyMods" ? ModCheck.Read(body) : null;
+                Leave(why); if (others != null) { endedBecause = null; Find.WindowStack.Add(new DifferentModsWindow(others)); }
+                break;
             case Msg.Players:
                 Me = body.ReadByte(); var all = new List<Player>(); for (int n = body.ReadByte(); n > 0; n--) all.Add(new Player(body.ReadByte(), body.ReadString()));
                 players = all;
                 break;
             case Msg.Pointers: if (Stage == Stage.Playing) Pointers.HearAll(body); break;
             case Msg.Snapshot:
-                Generation = body.ReadUInt16(); coming = true; early.RemoveAll(e => e.Generation < Generation);
+                Generation = body.ReadUInt16(); StackLimits.Take(body); coming = true; early.RemoveAll(e => e.Generation < Generation);
                 PutTogether();
                 break;
             case Msg.WorldPart:
@@ -403,6 +407,7 @@ internal static class Session
         if (Stage != Stage.HostPlaying || !IsHere(guest)) return;
         // This guest is about to get the world anew, or has not seen the new one yet.
         if (!guest.Ready || MapsChanged) { Answer("RimCoop.HostIsBusy", null); return; }
+        OnceOnly.Begin(guest, number);
         string? problem = RemoteHand.Carry(guest, body, out var select, out var reply);
         // The order may have ended the game that it was given in.
         if (Stage != Stage.HostPlaying || Current.Game == null) return;
@@ -442,6 +447,7 @@ internal static class Session
         // SaveGame reports failure only in the log, so an old file must not pass for a new one.
         File.Delete(path);
         // This file is gone in a moment, so it does not count as the player's last save.
+        foreach (var map in Find.Maps) foreach (var pawn in map.mapPawns.AllPawnsSpawned) ModHelp.Complete(pawn);
         ExactSnapshot.Saving = true; int savedAt = GameDataSaveLoader.lastSaveTick;
         try { GameDataSaveLoader.SaveGame(JoinSave); } finally { ExactSnapshot.Saving = false; GameDataSaveLoader.lastSaveTick = savedAt; }
         if (!File.Exists(path))
@@ -464,7 +470,7 @@ internal static class Session
             guest.Wants = guest.Ready = guest.Holds = false; guest.HasWorld = true; guest.Focus = 0; guest.Generation = Generation; guest.Sent = world;
             if (!net!.Listeners.Contains(guest.Peer)) net.Listeners.Add(guest.Peer);
         }
-        net!.SendTo(to.Select(g => g.Peer).ToList(), Msg.Snapshot, w => w.Write((ushort)Generation));
+        net!.SendTo(to.Select(g => g.Peer).ToList(), Msg.Snapshot, w => { w.Write((ushort)Generation); StackLimits.Write(w); });
         net.BeginStream();
         leaving.Add((System.Threading.Tasks.Task.Run(() => Packing.PackWell(raw)), raw.Length, Generation, to, Stopwatch.GetTimestamp()));
         Stage = Stage.HostPlaying;
@@ -493,8 +499,8 @@ internal static class Session
         // Again in the middle of the game: another map has come or gone. The player should find the screen as it was.
         if (Stage == Stage.Playing) view ??= View.Take();
         Stage = Stage.Loading;
-        ThingSync.End(); MapSync.End(); ZoneSync.End(); PartSync.End(); Refresh.End(); PawnMotion.Reset(); Screens.Reset(); Known.Clear();
-        Orders.Reset(); Orders.Arm(); Intents.Reset();
+        ThingSync.End(); MapSync.End(); ZoneSync.End(); PartSync.End(); Refresh.End(); PawnMotion.Reset(); Screens.Reset(); Known.Clear(); PlacesPromised.Reset(); OnceOnly.Reset(); Conditions.Reset(); LateNames.Forget();
+        Orders.Reset(); Orders.Arm(); Upkeep.Arm(); Upkeep.Reset(); DefParts.Prepare(); Intents.Reset();
         GameDataSaveLoader.LoadGame(JoinSave);
     }
 
@@ -503,10 +509,10 @@ internal static class Session
         File.Delete(GenFilePaths.FilePathForSavedGame(JoinSave));
         ReplicaClock.Reset(Find.TickManager.TicksGame);
         UnityEngine.Application.runInBackground = true;
-        PartSync.BeginReplica(); Refresh.BeginReplica(); Specials.Joined();
+        PartSync.BeginReplica(); Refresh.BeginReplica(); LateNames.Reset(); Specials.Joined();
         // Nobody walks here by a decision of this game, so nobody would ever give these up again, and others could not be sent there.
         foreach (var map in Find.Maps) map.pawnDestinationReservationManager.reservedDestinations.Clear();
-        Stage = Stage.Playing;
+        Stage = Stage.Playing; ThingSync.SendStrangersAway();
         // Another map came or went while this game was loading. The next world is here already.
         if (arrived != null || coming) return;
         var mine = StateHash.Take();
@@ -545,7 +551,7 @@ internal static class Session
     internal static void SendWorld(bool everything = false)
     {
         long start = Stopwatch.GetTimestamp(); var cleaned = GC.GetTotalPauseDuration();
-        ThingSync.Send(net!, everything); long things = Stopwatch.GetTimestamp();
+        Upkeep.HostFrame(); ThingSync.Send(net!, everything); long things = Stopwatch.GetTimestamp();
         MapSync.Send(net!, everything); long map = Stopwatch.GetTimestamp();
         ZoneSync.Send(net!, everything); long zones = Stopwatch.GetTimestamp();
         PartSync.Send(net!, everything); Refresh.Send(net!, everything); long parts = Stopwatch.GetTimestamp();

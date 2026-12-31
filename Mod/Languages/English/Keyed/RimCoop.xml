@@ -22,7 +22,7 @@
   <RimCoop.WhyLost>connection lost</RimCoop.WhyLost>
   <RimCoop.WhyHostLeft>the host has left</RimCoop.WhyHostLeft>
   <RimCoop.WhyVersion>the host has a different version of this mod</RimCoop.WhyVersion>
-  <RimCoop.WhyMods>the host has a different game version, or different DLCs or mods</RimCoop.WhyMods>
+  <RimCoop.WhyMods>you and the host have different mods or DLCs</RimCoop.WhyMods>
   <RimCoop.WhyError>an error in the mod (see the log)</RimCoop.WhyError>
   <RimCoop.NoPawn>That pawn is no longer here.</RimCoop.NoPawn>
   <RimCoop.NoDraft>That pawn cannot be drafted.</RimCoop.NoDraft>
@@ -48,4 +48,18 @@
   <RimCoop.JumpTo>Click to see what this player is looking at</RimCoop.JumpTo>
   <RimCoop.Name>Your name</RimCoop.Name>
   <RimCoop.PlayerNumber>Player {0}</RimCoop.PlayerNumber>
+  <RimCoop.WhyGame>you and the host have different versions of the game</RimCoop.WhyGame>
+  <RimCoop.WhyDefs>you and the host have the same mods, but the settings of a mod make the content of the game different. Set the mods that add or remove items, buildings or events the same way as the host and start the game again</RimCoop.WhyDefs>
+  <RimCoop.ModsDiffer>Your mods are not the same as the host's</RimCoop.ModsDiffer>
+  <RimCoop.ModsDifferHint>Everybody needs the same mods in the same order. Get or update the ones below, then join again.</RimCoop.ModsDifferHint>
+  <RimCoop.ModsDifferSwitch>Everybody needs the same mods in the same order. You have all the mods that the host uses, so your list can be made the same.</RimCoop.ModsDifferSwitch>
+  <RimCoop.ModsSwitch>Use the host's mods and restart</RimCoop.ModsSwitch>
+  <RimCoop.ModsSwitchSure>This makes your list of active mods the same as the host's and restarts the game. Your present list is not kept. Go on?</RimCoop.ModsSwitchSure>
+  <RimCoop.ModMissing>Not installed: {0}</RimCoop.ModMissing>
+  <RimCoop.ModOff>Installed, but not active: {0}</RimCoop.ModOff>
+  <RimCoop.ModVersion>Different version: {0}</RimCoop.ModVersion>
+  <RimCoop.ModExtra>Not used by the host: {0}</RimCoop.ModExtra>
+  <RimCoop.ModOrder>The mods are the same, only their order is different.</RimCoop.ModOrder>
+  <RimCoop.OtherMultiplayer>Another multiplayer mod is active: {0}. The two cannot be used together; turn one of them off first.</RimCoop.OtherMultiplayer>
+  <RimCoop.HostOnly>Only the host can use this.</RimCoop.HostOnly>
 </LanguageData>

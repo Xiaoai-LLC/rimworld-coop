@@ -158,6 +158,12 @@ internal static partial class Specials
         }
         if (name is nameof(Bill_Production.SetIncludeGroup) or nameof(Bill.SetStoreMode)) Need(!args.Any(a => a is SlotGroup { parent: Thing { Spawned: false } }));
         if (name == nameof(Blueprint_Build.ChangeStyleOfAllSelected)) Find.Selector.selected.RemoveAll(o => o is Thing { Spawned: false });
+        // Bought already, and it would be paid for once more.
+        if (order.FromMod && name == "BuyProject" && order.Method.DeclaringType is { FullName: "Rimatomics.Building_RimatomicsResearchBench" } bench)
+        {
+            dynamic research = AccessTools.Method(bench.Assembly.GetType("Rimatomics.DubUtils"), "GetResearch").Invoke(null, null)!, project = args[1]!;
+            Need(!(bool)research.IsPurchased(project) && Find.Maps.Find(m => m.uniqueID == (int)args[0]!) is { } shop && TradeUtility.ColonyHasEnoughSilver(shop, (int)project.price));
+        }
         return true;
 
         int Fuel(int count, float there, Building_PassengerShuttle shuttle)

@@ -1,0 +1,151 @@
+# What a guest's game has to do for single classes of other mods, because it never ticks and loads into what is there.
+# assembly	class	when	what
+# when: before | after | changed FIELD... (loading), second | frame (always), gone (it has been taken away), ensure METHOD, skip METHOD (while FIELDS stay the same),
+#       share (sent along by the host; LIST.FIELD is one value of each object in the list), recent TICKS (a moment that only counts for so long), told (METHOD-OF-Upkeep says it in words), own (every player has another value),
+#       ordered FIELD... (on the host, after a guest has changed it), hurry SECONDS FIELD... (the host sends it so often while it changes), needs (a component that has to be sent first),
+#       acting (a switch that is set while the host does something for a guest), goeson (what it does after a loading screen is still for that guest),
+#       station OPEN CLOSE (a window for as long as a colonist works there; it opens for whoever has sent the colonist), announce (a window of the host that the others hear of), alerts METHOD,
+#       screen (METHOD [how many parameters] runs for whoever gave the order), everybody (it runs for the others as well), hostpicks (it lets the host pick a target),
+#       window (once a second while it is open), fields (sent field by field instead of as in a save), clock FIELD (a moment on this computer's clock),
+#       button METHOD NUMBER (the guest's click on it does this instead), asked (the last one whose METHOD was called stands for the line with the button)
+# what: call METHOD [values] | set FIELD value | clear FIELD | signal TEXT | look | do METHOD-OF-Upkeep, several with "; " between them; for the others: fields, methods, a class or a text
+#
+# Rimatomics
+Rimatomics	Rimatomics.reactorCore	after	call RefreshFuelGrid
+Rimatomics	Rimatomics.reactorCore	share	RealTempPct MaxPowerPossible MaxPowerForFuelLevel overheating coolingCapPct totalPowerPct
+Rimatomics	Rimatomics.ReactorControl	share	ThrottleState ThrottleExcess ThrottleBatteryPct BandLeader
+Rimatomics	Rimatomics.ReactorControl	share	CoreLink
+Rimatomics	Rimatomics.ReactorControl	changed CoreLink	do ShowReactor
+Rimatomics	Rimatomics.ReactorControl	second	do FeedNets
+Rimatomics	Rimatomics.Turbine	share	UncappedPowerGeneration UncooledWater RadiationLeak
+Rimatomics	Rimatomics.WeaponsConsole	share	currentPPC totalPPC
+Rimatomics	Rimatomics.ReactorControl	station	TryOpenTerminal TryCloseTerminal
+Rimatomics	Rimatomics.CompUpgradable	changed Upgrades	signal upgraded
+Rimatomics	Rimatomics.MapComponent_Rimatomics	second	do CountNets
+Rimatomics	Rimatomics.CompRimatomicsShield	share	Radius ticksToReset lastInterceptTicks lastInterceptAngle
+Rimatomics	Rimatomics.Building_RadDetector	share	LastDetection TicksSinceDetection
+Rimatomics	Rimatomics.Building_EnergyWeapon	changed camoMode	do RenewCamouflage
+Rimatomics	Rimatomics.Building_Radar	changed camoMode	do RenewCamouflage
+Rimatomics	Rimatomics.Building_ShieldArray	changed camoMode	do RenewCamouflage
+Rimatomics	Rimatomics.Building_LaunchPad	changed camoMode	do RenewCamouflage
+# Rimefeller
+Rimefeller	Rimefeller.Building_WellHead	second	do FindOilField
+Rimefeller	Rimefeller.CompOilDerrick	share	well
+Rimefeller	Rimefeller.Building_ResourceConsole	recent 250	lastTick
+Rimefeller	Rimefeller.CompCrudeCracker	recent 100	lastTick
+Rimefeller	Rimefeller.CompCrudeCracker	share	brokenPipe
+Rimefeller	Rimefeller.CompRefinery	recent 250	lastTick
+Rimefeller	Rimefeller.MapComponent_Rimefeller	second	do CountNets
+Rimefeller	Rimefeller.MapComponent_Rimefeller	after	do RedrawOil
+Rimefeller	Rimefeller.MapComponent_Rimefeller	changed ShallowReservoirSeed DeepReservoirSeed	do ForgetOilFields
+Rimefeller	Rimefeller.MapComponent_Rimefeller	skip RegenSeedGrids	ShallowReservoirSeed DeepReservoirSeed
+# Hive Creature Framework
+HiveCreatureFramework	HiveCreatureFramework.GameComponent_UnitGroup	before	clear groupsByTag
+HiveCreatureFramework	HiveCreatureFramework.GameComponent_UnitGroup	before	clear unitWithGroup
+HiveCreatureFramework	HiveCreatureFramework.GameComponent_UnitGroup	after	do FillHiveGroups
+HiveCreatureFramework	HiveCreatureFramework.GameComponent_UnitGroup	own	showGroupThumbnails showHiveGroupTargets
+HiveCreatureFramework	HiveCreatureFramework.CompHiveGroup	needs	HiveCreatureFramework.GameComponent_UnitGroup
+HiveCreatureFramework	HiveCreatureFramework.HediffComp_NodeUnit	needs	HiveCreatureFramework.GameComponent_UnitGroup
+HiveCreatureFramework	HiveCreatureFramework.MapComponent_Unit	after	call RequestUnitCacheRefresh
+HiveCreatureFramework	HiveCreatureFramework.CompHiveContainer	after	do RefreshHiveUnits
+HiveCreatureFramework	HiveCreatureFramework.CompHiveUpgrader	after	set cachedUpgrades null
+HiveCreatureFramework	HiveCreatureFramework.CompHiveUpgrader	ensure UnlockUpgrade	cachedUpgrades
+HiveCreatureFramework	HiveCreatureFramework.HiveResource	after	set cacheLimit -1
+HiveCreatureFramework	HiveCreatureFramework.CompProgressHolder	after	set cacheSpeed -1
+HiveCreatureFramework	HiveCreatureFramework.UpgradeDef	asked	CanUnlock
+HiveCreatureFramework	HiveCreatureFramework.CompHiveUpgrader	button Draw 0	do Upgrade
+HiveCreatureFramework	HiveCreatureFramework.CompHiveGroup	button Draw 0	do AddHiveGroup
+HiveCreatureFramework	HiveCreatureFramework.HediffComp_NodeUnit	button Draw 0	do AddHiveGroup
+HiveCreatureFramework	HiveCreatureFramework.CompUnitFuser	button DrawFusion 0	do Fuse
+HiveCreatureFramework	HiveCreatureFramework.UnitModificationDef	asked	CanUnlock
+HiveCreatureFramework	HiveCreatureFramework.CompUnitModifier	button DrawModification 0	do Modify
+HiveCreatureFramework	HiveCreatureFramework.Promotion.UnitPromotionOptionDef	asked	Unlocked
+HiveCreatureFramework	HiveCreatureFramework.CompHivePromoter	button DrawMap 0	do Promote
+# Exosuit
+Exosuit	Exosuit.Building_MaintenanceBay	after	do RedrawSuit
+# Ariandel
+AriandelLibrary	AriandelLibrary.AriandelLibrary_GameComponent	after	do ReadyAriandel
+AriandelLibrary	AriandelLibrary.CompPeriodicGenerator_Selectable	changed currentModeIndex	set cachedGizmo null
+AriandelLibrary	AriandelLibrary.CompPeriodicGenerator_Selectable	changed currentModeIndex	call UpdateSelectableAddonGraphic
+AriandelLibrary	AriandelLibrary.CompShroudRitualSpot	second	call UpdateObstructions
+AriandelLibrary	AriandelLibrary.CompGenerator_Periodic_WithResources	share	isIdleCached
+AriandelLibrary.Milira	AriandelLibrary.Milira.CompMilianHeadSwitch	changed headIndex	call MarkGraphicDirty
+# Fortified
+Fortified	Fortified.CompStructuralPile	after	do RenewPiles
+Fortified	Fortified.CompPaintable	changed color1 color2 color3 camoDef brightness overlayDef facePaints	call Notify_ColorChanged
+Fortified	Fortified.MapComponent_StrikePlanner	share	reservations
+Fortified	Fortified.StrikeSortie	share	blocked
+Fortified	Fortified.CompArtilleryStrike	share	warmupEndTick
+Fortified	Fortified.StrikeWave	fields	-
+Fortified	Fortified.GameComponent_TransferLanding	screen	Request
+Fortified	Fortified.TransferLandingUtility	goeson	-
+Fortified	Fortified.TransferLandingUtility	acting	skipLandingCutscene true
+Fortified	Fortified.TransferTakeoffCutscene	announce	RimCoop.ShipMoves
+Fortified	Fortified.MapComponent_RelocationTransit	share	entries.carrier
+Fortified	Fortified.CompRelocatable	changed hasOrder targetCell targetRot	do OrderRelocation
+Fortified	Fortified.CompTransferConsole	after	set cachedIssues null
+Fortified	Fortified.CompDockingClamp	changed engaged	do RenewDocking
+Fortified	Fortified.Designator_LandTransferShip	clock	selectedAt
+Fortified	Fortified.WorldObject_OutgoingMissile	hostpicks	OnArrived
+# Milira
+MilianModification	MilianModification.MiliraGameComponent_MilianComponentRecipe	changed milianComponentAcquire	call AssignPlayerAcquireRecipe
+MilianModification	MilianModification.MiliraGameComponent_MilianComponentRecipe	share	MilianModification.MermeisterDialogUtility::dialogAvailable
+PLAMilira	PLAMilira.PLAMilira_Tech_Handler	changed *	call PLAMilira.PLAMilira_TecPatch_Manager::ApplyTechUpgrades
+PLAMilira	PLAMilira.Building_PLAMilira_Apron	frame	do PlaceAircraft
+PLAMilira	PLAMilira.Building_PLAMilira_Apron	hurry 0.2	phase outboundDistance returnProgress
+PLAMilira	PLAMilira.MapComponent_LightWallShield	after	call EnsureStorage; call ApplySavedNetworks
+PLAMilira	PLAMilira.CompPLAMilira_TurretGun_Building	frame	do TurnGun
+AncotLibrary	AncotLibrary.GameComponent_BossTracker	second	do ShowBoss
+AncotLibrary	AncotLibrary.CompMechAutoFight	after	do TidyAutoFight
+AncotLibrary	AncotLibrary.CompAdditionalGraphicSwitch	changed graphicPath	set graphic null
+AncotLibrary	AncotLibrary.CompAdditionalGraphicSwitch	changed graphicPath	look
+AncotLibrary	AncotLibrary.CompTurretGun_Custom	share	forcedTarget
+AncotLibrary	AncotLibrary.CompTurretGun_Custom	frame	do AimCustom
+AncotLibrary	AncotLibrary.Building_Aerocraft	frame	do FlyOn
+AncotLibrary	AncotLibrary.Building_Aerocraft	hurry 0.25	realPosition cachedCurDirection FlightState
+AncotLibrary	AncotLibrary.CompTurretGun_Building	share	forcedTarget
+AncotLibrary	AncotLibrary.CompIntegrationWeaponSystem	changed activate	look
+Milira	Milira.MiliraGameComponent_OverallControl	changed turnToFriend turnToFriend_Pre	call CheckMiliraPermanentEnemyStatus
+Milira	Milira.CompMilianHairSwitch	changed frontHairPath behindHairPath colorOverride	look
+Milira	Milira.CompMilianHairSwitch	ordered frontHairPath behindHairPath colorOverride	look
+Milira	Milira.CompAdditionalGraphic_Ablity	second	call CompTick
+Milira	Milira.CompClassAmplificationLoop	share	numDraw
+# Vanilla Expanded
+VanillaFurnitureExpandedFactory	VanillaFurnitureExpandedFactory.Building_Conveyor	share	cachedSelectedOutput
+VanillaFurnitureExpandedFactory	VanillaFurnitureExpandedFactory.Building_Conveyor	after	do RenewBelt
+VanillaFurnitureExpandedFactory	VanillaFurnitureExpandedFactory.Building_Conveyor	second	call PeriodicCacheCheck
+VanillaFurnitureExpandedFactory	VanillaFurnitureExpandedFactory.Building_FactoryHopper	second	do RenewHopper
+PipeSystem	PipeSystem.CompAdvancedResourceProcessor	after	set barFilledCachedMat null
+VanillaPowerExpanded	VanillaPowerExpanded.CompPowerPlantNuclear	share	temperatureRightNow noReactorRoom
+VanillaPowerExpanded	VanillaPowerExpanded.CompPowerAdvancedWind	second	call RecalculateBlockages
+VanillaPowerExpanded	VanillaPowerExpanded.CompPowerAdvancedWater	second	call RebuildCache
+PipeSystem	PipeSystem.PipeNetManager	second	do CountPipes
+PipeSystem	PipeSystem.Process	share	currentQuality
+PipeSystem	PipeSystem.CompResourceStorage	changed markedForTransfer	do MoveTank
+VEF	VEF.AnimalBehaviours.CompDraftable	after	do RenewDraftable
+VEF	VEF.AnimalBehaviours.HediffComp_Draftable	after	call CompPostPostAdd null
+VEF	VEF.AnimalBehaviours.HediffComp_Floating	after	call CompPostPostAdd null
+VEF	VEF.AnimalBehaviours.HediffComp_Draftable	gone	call CompPostPostRemoved
+VEF	VEF.AnimalBehaviours.HediffComp_Floating	gone	call CompPostPostRemoved
+FacialAnimation	FacialAnimation.HeadControllerComp	ordered faceType color	look
+FacialAnimation	FacialAnimation.BrowControllerComp	ordered faceType color	look
+FacialAnimation	FacialAnimation.LidControllerComp	ordered faceType color	look
+FacialAnimation	FacialAnimation.EyeballControllerComp	ordered faceType color secondColor	look
+FacialAnimation	FacialAnimation.MouthControllerComp	ordered faceType color	look
+FacialAnimation	FacialAnimation.SkinControllerComp	ordered faceType color	look
+VEF	VEF.Buildings.CompRandomBuildingGraphic	changed newGraphicPath newGraphicSinglePath	do RenewRandomGraphic
+VEF	VEF.AnimalBehaviours.CompGraphicByTerrain	share	currentName indexTerrain
+VEF	VEF.AnimalBehaviours.CompGraphicByTerrain	changed terrainName currentName indexTerrain	look
+# Others
+AlienRace	AlienRace.AlienPartGenerator+ExposableValueTuple`2	fields	-
+DubsMintMinimap	DubsMintMinimap.MapPingTool	everybody	bint
+DubsMintMinimap	DubsMintMinimap.MapPingTool	alerts	enemybint
+DubsMintMenus	DubsMintMenus.Dialog_AssignBuildingOwner	window	call UpdateSearchResults
+# Counted again every 60 ticks, which do not pass while the game is paused.
+MiliraImperium	MiliraImperium.Dialog_MiliraImperium_RoyalAid_Window	window	call InvalidateDonationSnapshot
+RimwoldEliteRaidProject	EliteRaid.CR_Powerup	changed m_SaveDataField	do RestoreElite
+RimwoldEliteRaidProject	EliteRaid.CR_Powerup	told	StageText
+RimwoldEliteRaidProject	EliteRaid.CR_Powerup	after	do TakeStage
+RimwoldEliteRaidProject	EliteRaid.CR_Powerup	gone	do ForgetElite
+OberoniaAureaYH	OberoniaAurea.CompCrashedScienceShip	share	mechanicalCount gravitationalCount
+OberoniaAureaYH	OberoniaAurea.CompCircuitRegulator	share	curLoadElectricity curCircuitStabilityLoss

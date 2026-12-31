@@ -31,6 +31,9 @@ internal static class ReplicaGuards
         yield return Find(typeof(Pawn_PathFollower), "TryRecoverFromUnwalkablePosition");
         yield return Find(typeof(Pawn_RotationTracker), "UpdateRotation");
         yield return Find(typeof(Pawn_EquipmentTracker), "Notify_PawnSpawned");
+        // Who belongs to which group comes with the group.
+        yield return Find(typeof(Verse.AI.Group.Lord), "AddPawnInternal");
+        yield return Find(typeof(Verse.AI.Group.Lord), "RemovePawn");
         // Queues that only a ticking game empties.
         yield return Find(typeof(TickList), "RegisterThing");
         yield return Find(typeof(TickList), "DeregisterThing");
@@ -64,6 +67,26 @@ internal static class ReplicaGuards
         AccessTools.GetDeclaredMethods(type).Single(m => m.Name == name);
 
     static bool Prefix() => !Session.IsReplica;
+}
+
+/// <summary>
+/// What comes from the host only goes when the host says so. Some buildings of other mods throw away what they have
+/// made as soon as they are loaded, because in a running game they make it anew.
+/// </summary>
+[HarmonyPatch]
+internal static class ReplicaKeeps
+{
+    internal static int Kept;
+
+    static IEnumerable<MethodBase> TargetMethods() => typeof(Thing).AllSubclasses().Prepend(typeof(Thing)).Where(t => !t.ContainsGenericParameters)
+        .Select(t => t.GetMethod("Destroy", BindingFlags.Instance | BindingFlags.Public | BindingFlags.DeclaredOnly, null, new[] { typeof(DestroyMode) }, null)).Where(m => m is { IsAbstract: false })!;
+
+    [HarmonyPriority(Priority.First)]
+    static bool Prefix(Thing __instance)
+    {
+        if (!Session.IsReplica || Orders.Interface || __instance.thingIDNumber < 0 || __instance.thingIDNumber >= LocalIds.First) return true;
+        Kept++; return false;
+    }
 }
 
 /// <summary>Every reload of a pawn looks like a change of life stage. This flag would report it to the pawn's group.</summary>
@@ -111,7 +134,7 @@ internal static class EndWithWorld { static void Prefix() { if (Session.Stage is
 [HarmonyPatch(typeof(UniqueIDsManager), "GetNextID")]
 internal static class LocalIds
 {
-    const int First = 1_500_000_000, PerCounter = 5_000_000;
+    internal const int First = 1_500_000_000; const int PerCounter = 5_000_000;
     /// <summary>The game's counters, in the same order in both games.</summary>
     static readonly AccessTools.FieldRef<UniqueIDsManager, int>[] counters =
         AccessTools.GetDeclaredFields(typeof(UniqueIDsManager)).Where(f => !f.IsStatic && f.FieldType == typeof(int)).Select(f => AccessTools.FieldRefAccess<UniqueIDsManager, int>(f)).ToArray();
