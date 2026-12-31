@@ -33,7 +33,7 @@ dotnet build Source/RimCoop -c Release -p:RimWorldDir="C:\Program Files (x86)\St
 **一起玩的人请用同一份编译好的 `Mod` 文件夹**：一个人编译，发给其他人。加入时会逐个核对每个模组（包括 RimCoop 自己）是不是同一份程序，各自编译出来的不算同一份。更新时也一起换。
 
 ## 试玩
-1. 所有人都在 Mod 配置里启用 Harmony 和 RimCoop (dev)，游戏版本、DLC、模组列表和顺序要完全一致。不一致时加入者会看到一个窗口，列出缺哪个、多哪个、哪个版本不同；主机用的模组都装了的话，可以一键换成和主机一样的列表。
+1. 所有人都在 Mod 配置里启用 Harmony 和 RimCoop，游戏版本、DLC、模组列表和顺序要完全一致。不一致时加入者会看到一个窗口，列出缺哪个、多哪个、哪个版本不同；主机用的模组都装了的话，可以一键换成和主机一样的列表。
 2. 主机载入或新开殖民地，打开游戏内菜单 →「多人联机」→ 填自己的名字 →「让其他玩家加入这个殖民地」。窗口里会列出本机地址。
 3. 其他人在主菜单 →「多人联机」，填名字和主机地址（例如 192.168.1.20:27100）→「加入」。
 4. 游戏进行中随时可以有人加入或离开，其他人不用重新载入，只会停顿一下：新殖民地不到一秒，后期大存档约两秒，和自动存档差不多。加入者要等存档传完并载入，「多人联机」窗口里能看到传了多少。
@@ -96,6 +96,7 @@ dotnet build Source/RimCoop -c Release -p:RimWorldDir="C:\Program Files (x86)\St
 - `sh tools/fuzz-rounds.sh 秒数 首个种子 轮数` 连续几轮，每轮优先去以前没按过的地方；`python tools/coverage.py` 看还有哪些命令没发出过
 - `tools/Test-Game.ps1` 单独跑一局（`-Guests 3` 三名加入者，`-Mods 文件` 多开这些模组，每行一个 packageId，`-GuestMods 文件` 让加入者用另一份列表来试拒绝加入，环境变量 `RIMWORLD_GAME` 指定游戏文件夹，`-Windowed` 开窗口并截图，`-Again` 最后一人离开后重新加入）
 - `tools/Scan` 不开游戏就把模组扫描跑一遍，列出每个模组里会发给主机的操作，用来核对 `Lists/mods.tsv`
+- `sh tools/release.sh` 为创意工坊准备 `Mod` 文件夹：重新编译但不留调试文件，并检查有没有多余的文件或本机的路径；之后在游戏的 Mod 配置里上传。封面图由 `tools/preview.py` 画出
 - `python tools/orders.py` 从审查结果和 `tools/orders-manual.tsv` 生成 `Source/RimCoop/Lists`
 
 ## 许可证

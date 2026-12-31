@@ -1,9 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <ModMetaData>
-  <name>RimCoop (dev)</name>
+  <name>RimCoop</name>
   <author>RimCoop contributors</author>
   <packageId>rimcoop.core</packageId>
   <modVersion>0.1.0</modVersion>
+  <url>https://github.com/Xiaoai-LLC/rimworld-coop</url>
   <supportedVersions>
     <li>1.7</li>
   </supportedVersions>
@@ -18,7 +19,53 @@
     <li>brrainz.harmony</li>
     <li>Ludeon.RimWorld</li>
   </loadAfter>
-  <description>Up to eight players, one colony, everybody's mouse in a colour of its own. Development build for RimWorld 1.7.
+  <description>多名玩家一起管理同一个殖民地，连主机最多 8 人。只支持 RimWorld 1.7，需要 Harmony。
+
+这是早期版本：目前只在一台电脑上同时开几个游戏测试过，还没有在多台电脑之间长时间玩过。请先备份存档。
+
+【特点】
+- 只有主机计算游戏，加入的人看到的是实时副本，不存在各台电脑各算各的、结果不一样的问题。
+- 加入的人能做主机能做的绝大部分事：征召、建造、工作安排、清单、交易、任务、远行队、穿梭机、重力船等。
+- 每位玩家的鼠标有自己的颜色和名字，能看到别人在指哪里。
+- 游戏进行中随时可以加入或离开。
+- 两个人抢同一件事时只算一次，不会付两次钱、丢两份货。
+- 能和其他支持 1.7 的模组一起用。拿 100 个模组同时开启测试过。
+
+【怎么开始】
+1. 所有人启用同样的模组，顺序也一样。不一样时会列出差在哪里，主机用的模组都装了的话，可以一键换成主机的列表。
+2. 主机载入殖民地，打开菜单 -> 多人联机 -> 让其他玩家加入这个殖民地。
+3. 其他人在主菜单 -> 多人联机，填主机地址，例如 192.168.1.20:27100。
+不在同一个局域网时，主机要转发 UDP 27100 端口，或者大家使用同一个虚拟局域网。
+
+【只有主机能做】存档和读档、开发者模式，以及少数模组的个别功能。
+不能和其他联机模组（Multiplayer、RimWorld Together）同时启用。
+
+----------
+
+Up to eight players run one colony together, the host included. For RimWorld 1.7 only. Needs Harmony.
+
+This is an early version: so far it has only been tested with several games on one PC, not in long sessions between several PCs. Back up your saves first.
+
+FEATURES
+- Only the host calculates the game. Everybody else sees a live copy of it, so the games cannot drift apart.
+- Guests can do nearly everything the host can: draft, build, set work, bills, trade, quests, caravans, shuttles, gravships and more.
+- Everybody's mouse has a colour and a name of its own.
+- Join and leave at any time while the game goes on.
+- When two players do the same thing at the same moment, it happens once: nothing is paid for or dropped twice.
+- Works together with other mods for 1.7. Tested with 100 of them at once.
+
+HOW TO START
+1. Everybody enables the same mods in the same order. If something differs, you are shown what, and if you have all of the host's mods you can switch to the host's list with one click.
+2. The host loads a colony and opens the menu -> Play together -> Open this colony to other players.
+3. The others choose Play together in the main menu and enter the address of the host, for example 192.168.1.20:27100.
+Outside of one local network the host has to forward UDP port 27100, or everybody uses the same virtual LAN.
+
+ONLY THE HOST can save and load, use development mode, and use a few features of some mods.
+Cannot be enabled together with other multiplayer mods (Multiplayer, RimWorld Together).
+
+----------
+
+源码 / Source: https://github.com/Xiaoai-LLC/rimworld-coop
 
 Portions of the materials used to create this content/mod are trademarks and/or copyrighted works of Ludeon Studios Inc. All rights reserved by Ludeon. This content/mod is not official and is not endorsed by Ludeon.</description>
 </ModMetaData>
