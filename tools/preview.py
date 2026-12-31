@@ -1,4 +1,4 @@
-"""Draws the picture of the mod (About/Preview.png). Everything in it is drawn here, nothing is taken from the game.
+"""Draws the first picture of the mod, which was About/Preview.png until 2027-01-01. Everything in it is drawn here, nothing is taken from the game.
 python tools/preview.py PAGE.html, and then a browser without a window makes the picture of it:
 msedge --headless=new --hide-scrollbars --window-size=1280,720 --screenshot=FULL\\PATH\\Preview.png file:///FULL/PATH/PAGE.html"""
 import io, random, sys

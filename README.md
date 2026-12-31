@@ -97,7 +97,7 @@ dotnet build Source/RimCoop -c Release -p:RimWorldDir="C:\Program Files (x86)\St
 - `sh tools/fuzz-rounds.sh 秒数 首个种子 轮数` 连续几轮，每轮优先去以前没按过的地方；`python tools/coverage.py` 看还有哪些命令没发出过
 - `tools/Test-Game.ps1` 单独跑一局（`-Guests 3` 三名加入者，`-Mods 文件` 多开这些模组，每行一个 packageId，`-GuestMods 文件` 让加入者用另一份列表来试拒绝加入，环境变量 `RIMWORLD_GAME` 指定游戏文件夹，`-Windowed` 开窗口并截图，`-Again` 最后一人离开后重新加入）
 - `tools/Scan` 不开游戏就把模组扫描跑一遍，列出每个模组里会发给主机的操作，用来核对 `Lists/mods.tsv`
-- `sh tools/release.sh` 为创意工坊准备 `Mod` 文件夹：重新编译但不留调试文件，并检查有没有多余的文件或本机的路径；之后在游戏的 Mod 配置里上传。封面图由 `tools/preview.py` 画出
+- `sh tools/release.sh` 为创意工坊准备 `Mod` 文件夹：重新编译但不留调试文件，并检查有没有多余的文件或本机的路径；之后在游戏的 Mod 配置里上传。封面图是 `Mod/About/Preview.png`，旧封面由 `tools/preview.py` 画出
 - `python tools/orders.py` 从审查结果和 `tools/orders-manual.tsv` 生成 `Source/RimCoop/Lists`
 
 ## 许可证
