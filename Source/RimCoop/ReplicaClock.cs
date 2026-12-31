@@ -34,7 +34,7 @@ internal static class ReplicaClock
         // Footprints, breath and swaying look at this to know that time moved.
         ticks.ticksThisFrame = Math.Min(passed, 15);
         Shader.SetGlobalFloat(ShaderPropertyIDs.GameSeconds, now.TicksToSeconds());
-        PawnMotion.Advance(passed);
+        PawnMotion.Advance(passed); Effects.Tick(passed);
         Refresh.Tick(now, passed);
         // Shown on screen, worked out from what is on the map, and normally refreshed by ticking.
         if (now / 204 != (now - passed) / 204) foreach (var map in Find.Maps) map.resourceCounter.UpdateResourceCounts();

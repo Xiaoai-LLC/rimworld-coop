@@ -99,7 +99,8 @@ internal static class Intents
     internal static void Reset() { Holding = false; lookedAt = 0; }
 
     internal static void Write(this BinaryWriter w, IntVec3 c) { w.Write((short)c.x); w.Write((short)c.z); }
-    internal static IntVec3 ReadCell(this BinaryReader r) => new(r.ReadInt16(), 0, r.ReadInt16());
+    /// <summary>No cell at all is one as well.</summary>
+    internal static IntVec3 ReadCell(this BinaryReader r) { short x = r.ReadInt16(), z = r.ReadInt16(); return x == -1000 && z == -1000 ? IntVec3.Invalid : new IntVec3(x, 0, z); }
 }
 
 /// <summary>The host's side: does what the guest asked, as if the guest sat at this screen, and then puts everything back.</summary>

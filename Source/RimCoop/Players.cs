@@ -107,12 +107,38 @@ internal static class Pointers
     static Texture2D? arrow;
     static readonly Dictionary<byte, Shown> shown = new();
     static Spot mine; static float lookedAt, sentAt; static bool changed;
+
+    /// <summary>What a guest has on the screen. Nobody needs to hear of a spark that nobody sees.</summary>
+    readonly record struct Eye(int Map, short Left, short Bottom, short Right, short Top)
+    {
+        internal static Eye Look()
+        {
+            if (Current.ProgramState != ProgramState.Playing || Current.Game == null || LongEventHandler.AnyEventNowOrWaiting || Find.CurrentMap is not { } map) return new Eye(-1, 0, 0, 0, 0);
+            var rect = Find.CameraDriver.CurrentViewRect; static short Near(int at) => (short)Mathf.Clamp(at, -1000, 2000); return new Eye(map.uniqueID, Near(rect.minX), Near(rect.minZ), Near(rect.maxX), Near(rect.maxZ));
+        }
+        internal void Write(BinaryWriter w) { w.Write(Map); w.Write(Left); w.Write(Bottom); w.Write(Right); w.Write(Top); }
+        internal static Eye Read(BinaryReader r) => new(r.ReadInt32(), r.ReadInt16(), r.ReadInt16(), r.ReadInt16(), r.ReadInt16());
+    }
+    static Eye myEye; static readonly Dictionary<byte, Eye> eyes = new(); static Eye[] open = Array.Empty<Eye>();
+    const int Margin = 6;
+    /// <summary>Once a frame, on the host. Whoever is still loading sees nothing yet, and hears afterwards of what still lasts.</summary>
+    internal static void LookAround() => open = eyes.Values.Where(e => e.Map >= 0).ToArray();
+    /// <summary>A guest looks at this map.</summary>
+    internal static bool Sees(Map? map) { if (map == null) return false; foreach (var eye in open) if (eye.Map == map.uniqueID) return true; return false; }
+    internal static bool Sees(Map? map, IntVec3 cell)
+    {
+        if (map == null) return false;
+        foreach (var eye in open) if (eye.Map == map.uniqueID && cell.x >= eye.Left - Margin && cell.x <= eye.Right + Margin && cell.z >= eye.Bottom - Margin && cell.z <= eye.Top + Margin) return true;
+        return false;
+    }
+    /// <summary>What a guest sees of this map.</summary>
+    internal static CellRect? View(Map map) { foreach (var eye in open) if (eye.Map == map.uniqueID) return CellRect.FromLimits(eye.Left, eye.Bottom, eye.Right, eye.Top); return null; }
     /// <summary>For the test.</summary>
     internal static int Heard;
     internal static Func<Vector2>? Pretend;
 
-    internal static void Reset() { shown.Clear(); mine = default; changed = false; Heard = 0; }
-    internal static void Forget(byte number) { if (shown.Remove(number)) changed = true; }
+    internal static void Reset() { shown.Clear(); mine = default; changed = false; Heard = 0; eyes.Clear(); open = Array.Empty<Eye>(); myEye = default; }
+    internal static void Forget(byte number) { eyes.Remove(number); if (shown.Remove(number)) changed = true; }
 
     static Spot Look()
     {
@@ -136,10 +162,11 @@ internal static class Pointers
         if (now - lookedAt < Every) return;
         lookedAt = now;
         var spot = Look(); if (spot != mine) { mine = spot; changed = true; }
+        if (Session.Stage == Stage.Playing && Eye.Look() is var eye && eye != myEye) { myEye = eye; changed = true; }
         // One of these can get lost, also the last one before the mouse stands still.
         if (!changed && now - sentAt < Again) return;
         changed = false; sentAt = now;
-        if (Session.Stage == Stage.Playing) { Session.SendLoose(Msg.Pointer, mine.Write); return; }
+        if (Session.Stage == Stage.Playing) { Session.SendLoose(Msg.Pointer, w => { mine.Write(w); myEye.Write(w); }); return; }
         var all = shown.Select(s => (s.Key, s.Value.Spot)).Append((Key: (byte)0, Spot: mine)).ToList();
         Session.SendLoose(Msg.Pointers, w => { w.Write((byte)all.Count); foreach (var (number, one) in all) { w.Write(number); one.Write(w); } });
     }
@@ -157,7 +184,7 @@ internal static class Pointers
     internal static void HearOne(byte number, BinaryReader r)
     {
         var spot = Spot.Read(r); if (!float.IsFinite(spot.X) || !float.IsFinite(spot.Z)) throw new InvalidDataException("a pointer is nowhere");
-        Hear(number, spot);
+        Hear(number, spot); eyes[number] = Eye.Read(r);
     }
 
     /// <summary>On a guest: from the host, with everybody's.</summary>

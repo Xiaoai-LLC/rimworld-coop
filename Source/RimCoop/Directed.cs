@@ -24,7 +24,7 @@ internal static partial class Directed
     /// <param name="Done">Whether the guest's own world shows the result. Asked until it is true or the time is up.</param>
     internal sealed record Case(string Order, Action Act, Func<bool> Done, float Seconds = 5f);
 
-    internal static readonly string? Area = GenCommandLine.TryGetCommandLineArg("coopdirect", out var area) ? area : null;
+    internal static readonly string? Area = GenCommandLine.TryGetCommandLineArg("coopdirect", out var area) && !GenCommandLine.CommandLineArgPassed("coopwatch") ? area : null; // -coopwatch: another guest that only looks on
     static Map map = null!;
     static readonly List<string> bad = new(), good = new(); static readonly List<string> sent = new(); static readonly List<string> refused = new(); static readonly List<string> troubles = new();
     static IEnumerator<Case>? cases; static Case? now; static long since, woken; static int settled; static bool over; static float wait;

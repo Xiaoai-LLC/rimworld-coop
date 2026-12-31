@@ -334,3 +334,4 @@ AlienRace	AlienRace.AlienPartGenerator+AlienComp::set_ColorChannels(Dictionary`2
 NiceInventoryTab	NiceInventoryTab.CommandUtility::CommandCreate(Building_WorkTable,ThingDef,RecipeDef,ApparelLayerDef)	send
 NiceInventoryTab	NiceInventoryTab.CommandUtility::CommandCreate(Building_WorkTable,ThingDef,RecipeDef,ApparelLayerDef)	with	NiceInventoryTab.ITab_Pawn_Gear_Patch.lastPawn
 UsefulColonistBar	UsefulMarks.PawnLabelCustomColors_WorldComponent::SetMarkerDescription(Int32,String)	with	UsefulMarks.Dialog_EditMarkers.editBuffer
+VFESecurity	VFESecurity.MoteSpotLight::TryApply()	quiet

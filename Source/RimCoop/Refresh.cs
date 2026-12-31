@@ -824,7 +824,8 @@ internal static class Refresh
     /// <summary>The grid of lights knows by itself what it holds, so that is compared and not what the lamp remembers.</summary>
     static void Relight(CompGlower lamp, ColorInt? color, Map map)
     {
-        bool lit = lamp.glowOnInt, has = map.glowGrid.litGlowers.Contains(lamp), other = !Nullable.Equals(lamp.glowColorOverride, color);
+        // A flare lights itself without telling its lamp.
+        bool lit = lamp.glowOnInt || lamp.parent is Projectile { Spawned: true } and IThingGlower burns && burns.ShouldBeLitNow(), has = map.glowGrid.litGlowers.Contains(lamp), other = !Nullable.Equals(lamp.glowColorOverride, color);
         if (lit == has && !(lit && other)) return;
         if (has) map.glowGrid.DeRegisterGlower(lamp);
         if (lit) map.glowGrid.RegisterGlower(lamp);

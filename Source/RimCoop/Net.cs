@@ -40,6 +40,7 @@ internal enum Msg : byte
     WorldPart = 24, // host -> client: a slice of the packed save file that Snapshot has announced
     Stream = 25,    // host -> client: any other message, packed together with those before it
     Again = 26,     // client -> host: what to send once more, because it names what had not come yet
+    Effects = 27,   // host -> client: what is seen and heard only for a moment, and what is in the air
 }
 
 /// <summary>
@@ -49,7 +50,7 @@ internal enum Msg : byte
 /// </summary>
 internal sealed class Net : IDisposable
 {
-    internal const int Protocol = 8;
+    internal const int Protocol = 9;
     /// <summary>With the host. Everybody needs a colour that can be told from the others.</summary>
     internal const int MaxPlayers = 8;
     const string Key = "rimcoop";

@@ -27,6 +27,7 @@
 - 只有主机计算游戏，加入的人看到的是实时副本，不存在各台电脑各算各的、结果不一样的问题。
 - 加入的人能做主机能做的绝大部分事：征召、建造、工作安排、清单、交易、任务、远行队、穿梭机、重力船等。
 - 每位玩家的鼠标有自己的颜色和名字，能看到别人在指哪里。
+- 打起来时大家看到、听到的是同一场战斗：瞄准、子弹、爆炸、伤害数字和音效。
 - 游戏进行中随时可以加入或离开。
 - 两个人抢同一件事时只算一次，不会付两次钱、丢两份货。
 - 能和其他支持 1.7 的模组一起用。拿 100 个模组同时开启测试过。
@@ -50,6 +51,7 @@ FEATURES
 - Only the host calculates the game. Everybody else sees a live copy of it, so the games cannot drift apart.
 - Guests can do nearly everything the host can: draft, build, set work, bills, trade, quests, caravans, shuttles, gravships and more.
 - Everybody's mouse has a colour and a name of its own.
+- Everybody sees and hears the same fight: aiming, bullets, explosions, damage numbers and sounds.
 - Join and leave at any time while the game goes on.
 - When two players do the same thing at the same moment, it happens once: nothing is paid for or dropped twice.
 - Works together with other mods for 1.7. Tested with 100 of them at once.

@@ -28,6 +28,8 @@ internal static partial class Directed
             first.innerContainer.TryAdd(being); being.TryGetComp<CompHoldingPlatformTarget>()?.Notify_HeldOnPlatform(first.innerContainer);
         });
         SeenPictures();
+        // In the dark, so that it does not go on growing by itself: that would be told anyway after a while.
+        Setup("seed", () => { map.roofGrid.SetRoof(SeenCell(1), RoofDefOf.RoofConstructed); var seed = (Plant)ThingMaker.MakeThing(ThingDef.Named("Plant_Rice")); seed.Growth = 0f; seed.sown = true; GenSpawn.Spawn(Mark(seed, "seed"), SeenCell(1), map); });
         Setup("barrel", () => { var barrel = (Building_FermentingBarrel)Build("FermentingBarrel", "barrel"); barrel.AddWort(25); barrel.Progress = 0.5f; });
         Setup("style", () => { Find.IdeoManager.classicMode = true; Find.IdeoManager.selectedStyleCategories = new List<StyleCategoryDef> { WorksStyle("Rustic") }; Specials.StylesChanged(); });
         // The Dark area goes on from the first level; here nobody has touched it yet.
@@ -86,6 +88,8 @@ internal static partial class Directed
         one.apparel.WornApparel.Single().SetColor(SeenBlue);
         Marked<Thing>("body").TryGetComp<CompRottable>().RotProgress = 60000 * 200;
         SeenPursuers.questCompleted = true;
+        // What somebody who sows does at the very end.
+        Marked<Plant>("seed").Growth = Plant.BaseSownGrowthPercent;
         QuestUtility.GenerateQuestAndMakeAvailable(QuestScriptDefOf.OpportunitySite_ItemStash, 400);
     }
 
@@ -107,6 +111,7 @@ internal static partial class Directed
             if (lying.IndistinguishableFrom(SeenBlue) && SeenIn<PawnRenderNode_Apparel>(Marked<Pawn>("restyled"), g => g.Color.IndistinguishableFrom(SeenBlue))) return true;
             throw new System.Exception($"{shirt} is {shirt.DrawColor}, its picture on the ground {lying}");
         }, 10f);
+        yield return new("host: what has been sown comes up", () => { }, () => Marked<Plant>("seed") is { LifeStage: PlantLifeStage.Growing } seed && (seed.growthInt < 0.001f ? true : throw new System.Exception($"it has grown to {seed.growthInt}")), 25f);
         yield return new("host: beer is ready", () => { }, () => ((Building_FermentingBarrel)Marked<Thing>("barrel")).Fermented, 25f);
         yield return new("host: the last style is given up", () => { }, () => Find.IdeoManager.selectedStyleCategories.Count == 0 && Specials.StylesShown == "", 10f);
         yield return new("host: a body becomes a skeleton", () => { }, () => SeenIn<PawnRenderNode_Body>(SeenBody, g => g.path == SeenBody.story.bodyType.bodyDessicatedGraphicPath), 20f);
@@ -138,6 +143,7 @@ internal static partial class Directed
         // What follows on the host must reach a picture that has been made already.
         yield return new("host: pictures are made", () => { }, () => SeenIn<PawnRenderNode_Hair>(Marked<Pawn>("restyled"), g => g.Color.IndistinguishableFrom(UnityEngine.Color.white)) && SeenIn<PawnRenderNode_Apparel>(Marked<Pawn>("restyled"), g => !g.Color.IndistinguishableFrom(SeenBlue)) && SeenIn<PawnRenderNode_Body>(SeenBody, g => g.path == SeenBody.story.bodyType.bodyNakedGraphicPath));
         yield return new("host: nobody has promised to walk anywhere", () => { }, () => map.pawnDestinationReservationManager.reservedDestinations.Count == 0);
+        yield return new("host: a field is only being sown", () => { }, () => Marked<Plant>("seed").LifeStage == PlantLifeStage.Sowing);
         yield return new("host: weather begins", () => { }, () => map.weatherManager.curWeather == SeenWeather, 12f);
         yield return new("host: weather goes on", () => { }, () => map.weatherManager.TransitionLerpFactor > 0.5f && map.weatherManager.CurWeatherPerceived == SeenWeather, 25f);
         yield return new("host: ore below is found", () => { }, () => map.deepResourceGrid.ThingDefAt(SeenCell(1)) == ThingDefOf.Steel && map.deepResourceGrid.CountAt(SeenCell(1)) == 101);

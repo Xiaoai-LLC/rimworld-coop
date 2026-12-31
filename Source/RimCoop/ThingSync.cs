@@ -93,6 +93,9 @@ internal static class ThingSync
     /// <summary>Most things on a map are plants and all of them grow all the time, so growth is sent as a number.</summary>
     static bool Simple(Thing thing) => thing.GetType() == typeof(Plant) && ((Plant)thing).comps.NullOrEmpty();
 
+    /// <summary>Still being sown: nothing is drawn yet. The smallest plant has grown by hardly more than nothing.</summary>
+    static bool IsSeed(float growth) => growth < 0.0001f;
+
     /// <param name="exact">Differs as well when only time has gone on a little.</param>
     static int DetailHash(Thing thing, out int exact)
     {
@@ -135,7 +138,7 @@ internal static class ThingSync
                           shadow.Pos != thing.Position && thing.def.AffectsRegions))
             { gone.Add((shadow!.Id, thing.Destroyed)); Unknow(shadow); known = false; }
             if (map == null) continue;
-            if (!known) { var fresh = Know(thing, map); arrivals.Add(thing); fresh.DetailAt = Stopwatch.GetTimestamp(); continue; }
+            if (!known) { var fresh = Know(thing, map); arrivals.Add(thing); Flights.Seen(thing); fresh.DetailAt = Stopwatch.GetTimestamp(); continue; }
             if (thing is not Pawn && (shadow!.Pos != thing.Position || shadow.Rot != thing.Rotation))
             { shadow.Pos = thing.Position; shadow.Rot = thing.Rotation; moves.Add(shadow); }
             Compare(shadow!);
@@ -303,9 +306,9 @@ internal static class ThingSync
             if (shadow.Thing is Pawn pawn && !everything && Stopwatch.GetElapsedTime(shadow.DetailAt).TotalSeconds < Pause(pawn, shadow)) continue;
             shadow.Job = JobOf(shadow.Thing); shadow.Load = LoadOf(shadow.Thing);
             int hash = DetailHash(shadow.Thing, out int exact);
-            // Steps too small to see, except the last one, after which it can be harvested.
+            // Steps too small to see, except the first, before which there is only bare ground, and the last, after which it can be harvested.
             if (shadow.Thing is Plant plant && Simple(plant) && plant.growthInt != shadow.Growth &&
-                (Math.Abs(plant.growthInt - shadow.Growth) > 0.02f || plant.growthInt >= 1f || plant.growthInt >= plant.def.plant.harvestMinGrowth != shadow.Growth >= plant.def.plant.harvestMinGrowth))
+                (Math.Abs(plant.growthInt - shadow.Growth) > 0.02f || plant.growthInt >= 1f || IsSeed(plant.growthInt) != IsSeed(shadow.Growth) || plant.growthInt >= plant.def.plant.harvestMinGrowth != shadow.Growth >= plant.def.plant.harvestMinGrowth))
             { shadow.Growth = plant.growthInt; growths.Add(shadow); }
             if (hash != shadow.Detail || exact != shadow.Exact && (Exactly || Stopped(shadow, exact)))
             {
@@ -330,6 +333,12 @@ internal static class ThingSync
     internal static bool Clearing { get; private set; }
 
     internal static void Apply(BinaryReader message)
+    {
+        // What appears and goes here makes no smoke and no noise: all of that comes from the host.
+        Effects.Taking = true; try { Take(message); } finally { Effects.Taking = false; }
+    }
+
+    static void Take(BinaryReader message)
     {
         using var r = new BinaryReader(new MemoryStream(message.ReadBlock(), writable: false));
         for (int count = r.ReadInt32(); count > 0; count--)
@@ -405,6 +414,8 @@ internal static class ThingSync
             // Stopping a job properly drops what is carried and tells the pawn's group.
             jobs.curJob = null; jobs.curDriver = null; jobs.jobQueue?.jobs.Clear();
         }
+        // The game does so when somebody dies. A dead bird does not go on beating its wings.
+        if (thing is Pawn { Drawer.renderer: { renderTree.currentAnimation: not null } renderer }) try { renderer.SetAnimation(null); } catch (Exception e) { RimCoopMod.Complain($"{thing} goes on moving: {e.Message}"); }
         // Seen once with many other mods: the thing says that the map holds it, and the map's own list has not got it. It would stay for ever.
         if (thing.Map.spawnedThings is ThingOwner<Thing> holds && thing.holdingOwner == holds && holds.innerList.LastIndexOf(thing) < 0) { RimCoopMod.Say($"BOOKKEEPING the map did not hold {thing}"); holds.innerList.Add(thing); }
         bool terrain = false;
@@ -416,12 +427,22 @@ internal static class ThingSync
         finally { Clearing = false; if (building != null) building.canChangeTerrainOnDestroyed = terrain; }
     }
 
+    /// <summary>Out of a hand, a bag or a box. Whoever has held it is told, and what a mod does then may fail here: the thing is out of the list by that time and has to lie on the ground all the same.</summary>
+    static void TakeOut(Thing thing)
+    {
+        if (thing.holdingOwner is not { } holder) return;
+        // Its verbs have just been loaded as those of something that lies there, and belong to nobody. When somebody drops it they still belong to that pawn.
+        if (holder.Owner is Pawn_EquipmentTracker { pawn: { } pawn } && (thing as ThingWithComps)?.GetComp<CompEquippable>()?.verbTracker?.verbs is { } verbs) foreach (var verb in verbs) verb.caster ??= pawn;
+        Guarded(thing, () => holder.Remove(thing));
+        if (thing.holdingOwner != null || holder.Contains(thing)) Fragment.LeaveHolder(thing);
+    }
+
     static void Put(Thing thing, Map map)
     {
         if (thing.Spawned) return;
-        thing.holdingOwner?.Remove(thing);
+        TakeOut(thing);
         thing.SpawnSetup(map, respawningAfterLoad: true);
-        if (thing is not Pawn) thing.PostMapInit();
+        if (thing is Pawn pawn) PawnMotion.Came(pawn); else { thing.PostMapInit(); Flights.Seen(thing); }
     }
 
     static readonly List<Thing> strangers = new();

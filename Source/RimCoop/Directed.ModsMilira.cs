@@ -98,6 +98,12 @@ internal static partial class Directed
             var suit = (Apparel)ThingMaker.MakeThing(ThingDef.Named("Milira_ConceptWeaponry_Cyclops")); gunner.apparel.Wear(suit, dropReplacedApparel: false);
             if (suit.Wearer != gunner) throw new Exception("the suit cannot be worn");
         });
+        // The gun ends what it is doing when it leaves the hand, and for that asks whose it is.
+        Setup("milira shooter", () =>
+        {
+            var shooter = Mark(Put(Colonist()), "milira shooter"); shooter.equipment.DestroyAllEquipment(); shooter.drafter.Drafted = true;
+            shooter.equipment.AddEquipment(Mark((ThingWithComps)ThingMaker.MakeThing(ThingDef.Named("Milira_LaserMG")), "milira gun"));
+        });
         Setup("milira plane", () =>
         {
             var plane = Build("Milira_HarrierFighter", "milira plane"); var room = plane.TryGetComp<CompTransporter>(); var shuttle = plane.TryGetComp<CompShuttle>();
@@ -124,6 +130,7 @@ internal static partial class Directed
             if (!((Building_CryptosleepCasket)Build("CryptosleepCasket", "milira casket")).TryAcceptThing(boss, allowSpecialEffects: false)) throw new Exception("the boss does not fit in");
         });
 
+        HostDoes("milira gun is dropped", gun => { var shooter = Marked<Pawn>("milira shooter"); if (!shooter.equipment.TryDropEquipment((ThingWithComps)gun!, out _, shooter.Position)) throw new Exception("the gun stays in the hand"); });
         HostDoes("milira hair is drawn", marker =>
         {
             if (!ModsMiliraHairShown(Marked<Pawn>("milira milian"))) throw new Exception("the host's pictures of the hair are old after another style");
@@ -281,6 +288,11 @@ internal static partial class Directed
             if (!ModsMiliraForced(ModsMiliraGuns(ModsMiliraWorn, "CompTurretGun_Custom")[1]).IsValid) throw new Exception("the gun has no target that could be forgotten"); ModsMiliraGunner.drafter.Drafted = false;
         }, () => !ModsMiliraGunner.Drafted && !ModsMiliraForced(ModsMiliraGuns(ModsMiliraWorn, "CompTurretGun_Custom")[1]).IsValid, 10f);
 
+        // ---- a gun that falls to the ground
+
+        yield return new("host: a gun of a mod is dropped", () => { if (Marked<Pawn>("milira shooter").equipment.Primary != Marked<Thing>("milira gun")) throw new Exception("nobody has the gun"); Meanwhile("milira gun is dropped", Marked<Thing>("milira gun")); },
+            () => Marked<Thing>("milira gun") is { Spawned: true } gun && gun.Map.thingGrid.ThingsListAt(gun.Position).Contains(gun) && Marked<Pawn>("milira shooter").equipment.Primary == null, 10f);
+
         // ---- an aircraft
 
         yield return new("AncotLibrary.Building_Aerocraft::<GetGizmos>b__55_2", () => Click(Marked<Thing>("milira plane"), "Building_Aerocraft.<GetGizmos>"), () => ModsMiliraFlight == "Flying", 10f);
@@ -305,7 +317,8 @@ internal static partial class Directed
         }, () =>
         {
             var plane = Marked<Thing>("milira plane"); var at = ModGet<Vector2>(plane, "realPosition"); var aim = modsMiliraCell.ToVector3Shifted(); flight.See(at, plane.Position.ToString());
-            if (flight.Smooth >= 3 && plane.Position == modsMiliraCell && Mathf.Abs(at.x - aim.x) < 1f && Mathf.Abs(at.y - aim.z) < 1f) return true;
+            // Time runs so fast here that it often flies over a whole cell in one frame.
+            if (flight.Smooth >= 1 && plane.Position == modsMiliraCell && Mathf.Abs(at.x - aim.x) < 1f && Mathf.Abs(at.y - aim.z) < 1f) return true;
             return !ModsMiliraLater(14.4) ? false : throw new Exception($"it is {ModGet(plane, "FlightState")} at {at} in {plane.Position}, wants to {ModGet(plane, "targetPosition")}, was sent to {modsMiliraCell}, looks {ModGet(plane, "cachedCurDirection")}, turns {ModGet(plane, "deltaDirection")} by {ModGet(plane, "AngularVelocityPerTick")}, speed {ModGet(plane, "FlightSpeed")}, {flight.Smooth} smooth steps");
         }, 15f);
 

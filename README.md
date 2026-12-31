@@ -80,7 +80,8 @@ dotnet build Source/RimCoop -c Release -p:RimWorldDir="C:\Program Files (x86)\St
 - 腐烂、充电、倒计时这类一直在走的数字，加入者看到的可能慢一点（腐烂最多慢四分之一天，其他最多慢一小时，都是游戏时间）；选中那件东西后每半秒更新一次
 
 ## 已知的不足
-- 风力机、水车的叶片在加入者那边不转，少数动画和音效没有
+- 风力机、水车的叶片在加入者那边不转
+- 战斗和环境的画面、声音由主机实时发给加入者。个别模组自己画的少数动画没有，例如 Ariandel 的近战动作和死亡消散画面、Fortified 发射导弹时的烟和碎片
 - 大量模组同开时，加入者看到的个别数值、动画可能不如主机及时；没试过的模组里可能有个别按钮在加入者那边没反应
 - 地图增减时（例如进入新地图、地图关闭），所有加入者会重新载入一次
 - 只在一台电脑上测试过：一局最多同时开五个游戏，用中转程序模拟延迟、丢包和限速，后期大存档也是这样测的。还没有在几台真实电脑之间、互联网上、连续玩几个小时测试过
@@ -90,7 +91,7 @@ dotnet build Source/RimCoop -c Release -p:RimWorldDir="C:\Program Files (x86)\St
 - `sh tools/test-all.sh` 同时跑三局：普通、袭击、80 人加袭击；结束时逐字段比对两边
 - `sh tools/test-fuzz.sh 秒数 种子...` 每个种子一局，加入者自动把界面上的一切都按一遍（`-coopfuzz`），主机先造一个什么都有的殖民地（`-cooprich`）
 - `sh tools/test-many.sh 秒数 种子 人数 [间隔] [最后一人的参数]` 一个主机加几名加入者同时乱按；给了间隔，后面的人就在游戏进行中加入
-- `sh tools/test-direct.sh 区域...` 自动玩家很难碰到的命令逐条测试（`Source/RimCoop/Directed.*.cs`）：搭好场景、由加入者点一次、确认主机执行且两边一致。区域有 Machines、Dark、Travel、Letters、People、Works、Ship、Seen、Leave、Both（两人抢同一件事）、Sample；和其他模组有关的区域 ModsVanilla、ModsDubs、ModsMilira、ModsAriandel、ModsFortified、ModsHive、ModsLate（晚到一步的操作）要在前面加 `MODS=文件` 打开这些模组（格式同下面的 `-Mods`）。加 `LAG=60` 模拟单程 60 毫秒的延迟；加 `TWICE=1` 让每个操作都到达两次，等于两个人同时点（游戏自己的开关类用例此时会失败，主机不应有任何报错），`DOUBLE=1` 等于一个人连点两下（开关和“再加一份”这类用例此时会失败），`test-fuzz.sh` 也可以这样用
+- `sh tools/test-direct.sh 区域...` 自动玩家很难碰到的命令逐条测试（`Source/RimCoop/Directed.*.cs`）：搭好场景、由加入者点一次、确认主机执行且两边一致。区域有 Machines、Dark、Travel、Letters、People、Works、Ship、Seen、Leave、Both（两人抢同一件事）、Effects（画面和声音）、Sample；和其他模组有关的区域 ModsVanilla、ModsDubs、ModsMilira、ModsAriandel、ModsFortified、ModsHive、ModsLate（晚到一步的操作）、ModsEffects（模组自己的画面）要在前面加 `MODS=文件` 打开这些模组（格式同下面的 `-Mods`）。加 `LAG=60` 模拟单程 60 毫秒的延迟；加 `TWICE=1` 让每个操作都到达两次，等于两个人同时点（游戏自己的开关类用例此时会失败，主机不应有任何报错），`DOUBLE=1` 等于一个人连点两下（开关和“再加一份”这类用例此时会失败），`test-fuzz.sh` 也可以这样用
 - `sh tools/test-save.sh 名字 存档 秒数 人数 [间隔] [加入者的参数] [最后一人的参数]` 用现成存档的副本开主机，原存档不会改动；人数为 0 时只跑主机自己，用来对照速度。前面加 `HOST_ARGS=-coopspeed=2` 选游戏速度，加 `FAR="40 0.5 10"` 让加入者隔着单程 40 毫秒、丢包 0.5%、10 Mbit/s 的线路（`tools/Relay`），加 `AGAIN=1` 并给最后一人 `-coopleave=8`，这个人 8 秒后退出再重新加入
 - 主机执行前的检查在 `Source/RimCoop/Specials.cs`（操作本身的特例）和 `Specials.Late.cs`（晚到一步的操作）。其中按变量名读取游戏内部数据，反编译代码里的变量名有时与真实的不同，改动后要跑 `python tools/check-names.py`
 - `sh tools/fuzz-rounds.sh 秒数 首个种子 轮数` 连续几轮，每轮优先去以前没按过的地方；`python tools/coverage.py` 看还有哪些命令没发出过

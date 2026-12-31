@@ -197,10 +197,10 @@ internal static class AutoTest
             stopped = true; stoppedAt = Stopwatch.GetTimestamp();
             Find.TickManager.CurTimeSpeed = TimeSpeed.Paused;
             int ticks = Find.TickManager.TicksGame - startTick; int frames = Math.Max(1, Session.SyncFrames);
-            RimCoopMod.Say(FrameFacts()); WriteWhy();
+            RimCoopMod.Say(FrameFacts()); RimCoopMod.Say(Effects.Describe()); WriteWhy();
             RimCoopMod.Say("  parts sent: " + string.Join(", ", PartSync.ByName.OrderByDescending(p => p.Value.Bytes).Take(12).Select(p => $"{p.Key} {p.Value.Count} ({p.Value.Bytes / 1024} KB)")));
             RimCoopMod.Say("  parts sent, by kind: " + string.Join(", ", Net.Kinds.OrderByDescending(p => p.Value.Sent).Take(12).Select(p => $"{p.Key} {p.Value.Count} ({p.Value.Raw / 1024} KB as {p.Value.Sent / 1024} KB)")) + "; slowest parts: " + PartSync.Slowest);
-            facts = $"{ticks} ticks in {t:N0}s, tick {Find.TickManager.MeanTickTime:N2} ms, sync {Session.SyncMs / frames:N2} ms per frame (things {Session.ThingMs / frames:N2}, map {Session.MapMs / frames:N2}, zones {Session.ZoneMs / frames:N2}, motion {Session.MotionMs / frames:N2}; first {Session.SyncFirstMs:N1}, later worst {Session.SyncWorstMs:N1} = {Session.SyncWorst}; over 5 ms {Session.SyncSlow} times) over {frames} frames, {ThingSync.Rounds} full rounds, pawns {(Find.CurrentMap?.mapPawns.AllPawnsSpawnedCount ?? 0)}, " +
+            facts = $"{ticks} ticks in {t:N0}s, tick {Find.TickManager.MeanTickTime:N2} ms, sync {Session.SyncMs / frames:N2} ms per frame (things {Session.ThingMs / frames:N2}, map {Session.MapMs / frames:N2}, zones {Session.ZoneMs / frames:N2}, motion {Session.MotionMs / frames:N2}, effects {Session.EffectMs / frames:N2}; first {Session.SyncFirstMs:N1}, later worst {Session.SyncWorstMs:N1} = {Session.SyncWorst}; over 5 ms {Session.SyncSlow} times) over {frames} frames, {ThingSync.Rounds} full rounds, pawns {(Find.CurrentMap?.mapPawns.AllPawnsSpawnedCount ?? 0)}, " +
                 $"sent {(Session.Sent - joinBytes) / 1024} KB = {(Session.Sent - joinBytes) / 1024 / t:N1} KB/s; appeared {ThingSync.Spawns}, gone {ThingSync.Removes}, moved {ThingSync.Moves}, counts {ThingSync.Counts}, growth {ThingSync.Growths}, " +
                 $"details {ThingSync.Details} ({ThingSync.DetailBytes / 1024} KB), steps {PawnMotion.Records}, cells {MapSync.Cells}, marks {MapSync.MarkChanges}, orders {RemoteHand.Done} done {RemoteHand.Refused} refused ({OnceOnly.Gone} because their button was gone), {OnceOnly.Dropped} meant by two" +
                 "\n  details by def: " + string.Join(", ", ThingSync.DetailsByDef.OrderByDescending(p => p.Value).Take(12).Select(p => $"{p.Key} {p.Value}"));
@@ -341,7 +341,7 @@ internal static class AutoTest
         foreach (var (cell, degrees) in here) if (warmth.TryGetValue(cell, out float there)) coldest = Math.Max(coldest, Math.Abs(there - degrees));
         bool warm = warmth.Count == here.Count && here.Keys.All(warmth.ContainsKey) && coldest < 0.3f;
         WriteObjects(); WriteRooms(); PartSync.Write(Path.Combine(GenFilePaths.SaveDataFolderPath, "parts.xml"));
-        books = Integrity.Look(); RimCoopMod.Say(books); RimCoopMod.Say(Pointers.Describe() + "; players " + string.Join(", ", Session.Players.Select(p => $"{p.Number} {p.Name}")));
+        RimCoopMod.Say(Effects.Describe()); books = Integrity.Look(); RimCoopMod.Say(books); RimCoopMod.Say(Pointers.Describe() + "; players " + string.Join(", ", Session.Players.Select(p => $"{p.Number} {p.Name}")));
         if (Fuzz.On) RimCoopMod.Say(Fuzz.Report());
         if (Directed.Area != null) RimCoopMod.Say(Directed.Report());
         bool things = host.SameThings(mine), pawns = host.PawnHash == mine.PawnHash, cells = mapHash == MapSync.Hash(), zoned = zones == ZoneSync.Describe();

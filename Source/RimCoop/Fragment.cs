@@ -189,7 +189,7 @@ internal static class Fragment
     }
 
     /// <summary>Out of the list of whatever holds it, without any of what the game does when something is taken out.</summary>
-    static void LeaveHolder(Thing thing)
+    internal static void LeaveHolder(Thing thing)
     {
         if (thing.holdingOwner is not { } holder) return;
         (AccessTools.Field(holder.GetType(), "innerList")?.GetValue(holder) as System.Collections.IList)?.Remove(thing);

@@ -55,7 +55,7 @@ internal static class Session
 
     /// <summary>What looking for changes costs the host, in milliseconds per frame.</summary>
     static int collections;
-    internal static double SyncMs, SyncFirstMs, ThingMs, MapMs, ZoneMs, PartMs, MotionMs, SyncWorstMs, ApplyMs, ApplyWorstMs;
+    internal static double SyncMs, SyncFirstMs, ThingMs, MapMs, ZoneMs, PartMs, MotionMs, EffectMs, SyncWorstMs, ApplyMs, ApplyWorstMs;
     internal static int SyncFrames, SyncSlow;
     internal static string SyncWorst = "";
 
@@ -70,6 +70,8 @@ internal static class Session
     /// <summary>On the host: everybody who is connected, also those who are not in the game yet.</summary>
     static readonly List<Guest> guests = new();
     internal static IEnumerable<Guest> Guests => guests;
+    /// <summary>Somebody has the world, and hears of everything that changes.</summary>
+    internal static bool HasListeners => net is { Listeners.Count: > 0 };
     internal static int ReadyGuests => guests.Count(g => g.Ready);
     internal static bool IsHere(Guest guest) => guest.HasWorld && guests.Contains(guest);
     /// <summary>A guest has a window open that stops time.</summary>
@@ -150,7 +152,7 @@ internal static class Session
         if (why != null && Stage != Stage.Off) endedBecause = why;
         net?.Dispose(); net = null; arrived = null; coming = false; slices = Array.Empty<byte[]?>(); comingFrom = comingCount = 0; leaving.Clear(); early.Clear(); guests.Clear(); players = new(); Me = 0; Generation = 0; Pointers.Reset();
         EndSync(); Known.Clear(); view = null; StackLimits.PutBack(); Upkeep.Reset();
-        SyncMs = ThingMs = MapMs = ZoneMs = PartMs = MotionMs = SyncFirstMs = SyncWorstMs = ApplyMs = ApplyWorstMs = 0; SyncFrames = SyncSlow = 0;
+        SyncMs = ThingMs = MapMs = ZoneMs = PartMs = MotionMs = EffectMs = SyncFirstMs = SyncWorstMs = ApplyMs = ApplyWorstMs = 0; SyncFrames = SyncSlow = 0;
         if (why != null) { LastError = why; RimCoopMod.Say("session ended, " + why); }
         // What the player has chosen counts again.
         if (Stage != Stage.Off) UnityEngine.Application.runInBackground = Prefs.RunInBackground || AutoTest.Requested;
@@ -159,7 +161,7 @@ internal static class Session
 
     static void EndSync()
     {
-        ThingSync.End(); MapSync.End(); ZoneSync.End(); PartSync.End(); Refresh.End(); PawnMotion.Reset(); Screens.Reset(); SharedDialogs.Reset(); RemoteOpen.Reset(); Specials.Reset(); PlacesPromised.Reset(); OnceOnly.Reset(); Conditions.Reset(); LateNames.Forget();
+        ThingSync.End(); MapSync.End(); ZoneSync.End(); PartSync.End(); Refresh.End(); PawnMotion.Reset(); Effects.End(); Screens.Reset(); SharedDialogs.Reset(); RemoteOpen.Reset(); Specials.Reset(); PlacesPromised.Reset(); OnceOnly.Reset(); Conditions.Reset(); LateNames.Forget();
         late.Clear(); mapsSent.Clear(); holding = false; settledAt = 0;
     }
 
@@ -204,7 +206,7 @@ internal static class Session
             if (Stage == Stage.Playing && GameReady) { Commands.AfterDrawing(); Orders.Flush(over: true); Intents.Hold(); }
             long start = Stopwatch.GetTimestamp(); long before = Got;
             Listen();
-            if (Stage == Stage.Playing) { ThingSync.SendStrangersAway(); Screens.Show(); Screens.SelectWanted(); }
+            if (Stage == Stage.Playing) { ThingSync.SendStrangersAway(); Screens.Show(); Screens.SelectWanted(); if (GameReady) Sounds.Frame(); }
             if (Stage is Stage.Playing or Stage.HostPlaying && GameReady) { Specials.Frame(); Marks.Frame(); }
             // Any of them can start something that takes the game a while, like a new map, and the next has to wait for that.
             while (late.Count > 0 && Stage == Stage.HostPlaying && GameReady)
@@ -363,6 +365,8 @@ internal static class Session
         arrivedAt = Stopwatch.GetTimestamp(); arrived = Packing.Unpack(packed, comingSize); coming = false; slices = Array.Empty<byte[]?>(); comingCount = 0;
     }
 
+    /// <summary>What is being taken in now has happened while the world was loading.</summary>
+    static bool catchingUp;
     static void CatchUp()
     {
         if (early.Count == 0) return;
@@ -370,9 +374,9 @@ internal static class Session
         var all = early.Where(e => e.Generation <= Generation).ToList(); early.RemoveAll(e => e.Generation <= Generation);
         // For the same reason they may have come before the pawn that takes them. The last step of each is where it stands now.
         all = all.OrderBy(e => e.Kind == Msg.Pawns).ToList();
-        bool before = Orders.Applying; Orders.Applying = true;
+        bool before = Orders.Applying; Orders.Applying = true; catchingUp = true;
         try { foreach (var (kind, _, body, size) in all) { using var r = new BinaryReader(new MemoryStream(size > 500 ? Packing.Unpack(body, size) : body, writable: false)); if (kind == Msg.Pawns) PawnMotion.Apply(r); else Apply(kind, r); if (Stage != Stage.Playing) return; } }
-        finally { Orders.Applying = before; }
+        finally { Orders.Applying = before; catchingUp = false; }
         RimCoopMod.Say($"caught up with {all.Count} messages of {all.Sum(e => (long)e.Size) / 1024} KB");
     }
 
@@ -387,6 +391,10 @@ internal static class Session
             case Msg.Zones: ZoneSync.Apply(body); break;
             case Msg.Parts: PartSync.Apply(body); break;
             case Msg.Extras: Refresh.Apply(body); break;
+            case Msg.Effects:
+                // How old something is, and how long somebody still aims, counts from then and not from when this world was saved.
+                if (catchingUp) ReplicaClock.Follow(Find.TickManager);
+                Effects.Apply(body, late: catchingUp || UnityEngine.Time.unscaledDeltaTime > 2f); break;
             case Msg.Audit: AutoTest.Compare(body); break;
             case Msg.Answer: Orders.Hear(body); break;
             case Msg.Screen: Screens.Hear(body); break;
@@ -458,7 +466,7 @@ internal static class Session
         }
         // From here on, everything that changes is what the guests do not know yet.
         long writtenMs = watch.ElapsedMilliseconds;
-        ThingSync.Begin(somebodyStays: Stage == Stage.HostPlaying && !again); MapSync.Begin(); ZoneSync.Begin(); PartSync.Begin(); Refresh.Begin(); PawnMotion.Reset();
+        ThingSync.Begin(somebodyStays: Stage == Stage.HostPlaying && !again); MapSync.Begin(); ZoneSync.Begin(); PartSync.Begin(); Refresh.Begin(); PawnMotion.Reset(); Effects.Begin();
         long begunMs = watch.ElapsedMilliseconds;
         mapsSent.Clear(); foreach (var map in Find.Maps) mapsSent.Add(map.uniqueID);
         var raw = File.ReadAllBytes(path);
@@ -499,7 +507,7 @@ internal static class Session
         // Again in the middle of the game: another map has come or gone. The player should find the screen as it was.
         if (Stage == Stage.Playing) view ??= View.Take();
         Stage = Stage.Loading;
-        ThingSync.End(); MapSync.End(); ZoneSync.End(); PartSync.End(); Refresh.End(); PawnMotion.Reset(); Screens.Reset(); Known.Clear(); PlacesPromised.Reset(); OnceOnly.Reset(); Conditions.Reset(); LateNames.Forget();
+        ThingSync.End(); MapSync.End(); ZoneSync.End(); PartSync.End(); Refresh.End(); PawnMotion.Reset(); Effects.End(); Screens.Reset(); Known.Clear(); PlacesPromised.Reset(); OnceOnly.Reset(); Conditions.Reset(); LateNames.Forget();
         Orders.Reset(); Orders.Arm(); Upkeep.Arm(); Upkeep.Reset(); DefParts.Prepare(); Intents.Reset();
         GameDataSaveLoader.LoadGame(JoinSave);
     }
@@ -509,7 +517,7 @@ internal static class Session
         File.Delete(GenFilePaths.FilePathForSavedGame(JoinSave));
         ReplicaClock.Reset(Find.TickManager.TicksGame);
         UnityEngine.Application.runInBackground = true;
-        PartSync.BeginReplica(); Refresh.BeginReplica(); LateNames.Reset(); Specials.Joined();
+        PartSync.BeginReplica(); Refresh.BeginReplica(); Effects.Prepare(); Flights.Begin(); LateNames.Reset(); Specials.Joined();
         // Nobody walks here by a decision of this game, so nobody would ever give these up again, and others could not be sent there.
         foreach (var map in Find.Maps) map.pawnDestinationReservationManager.reservedDestinations.Clear();
         Stage = Stage.Playing; ThingSync.SendStrangersAway();
@@ -556,12 +564,13 @@ internal static class Session
         ZoneSync.Send(net!, everything); long zones = Stopwatch.GetTimestamp();
         PartSync.Send(net!, everything); Refresh.Send(net!, everything); long parts = Stopwatch.GetTimestamp();
         PawnMotion.Send(net!);
-        MapSync.SendRooms(net!, everything);
+        MapSync.SendRooms(net!, everything); long motion = Stopwatch.GetTimestamp();
+        Effects.Send(net!);
         if (everything) return;
         double ms = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
         SyncMs += ms; SyncFrames++;
         double Took(long from, long to) => Stopwatch.GetElapsedTime(from, to).TotalMilliseconds;
-        ThingMs += Took(start, things); MapMs += Took(things, map); ZoneMs += Took(map, zones); PartMs += Took(zones, parts); MotionMs += Took(parts, Stopwatch.GetTimestamp());
+        ThingMs += Took(start, things); MapMs += Took(things, map); ZoneMs += Took(map, zones); PartMs += Took(zones, parts); MotionMs += Took(parts, motion); EffectMs += Took(motion, Stopwatch.GetTimestamp());
         int collected = GC.CollectionCount(0); bool cleaning = collected != collections; collections = collected;
         // The first frames also compile the code; that happens once per game start.
         if (SyncFrames <= 10) { SyncFirstMs = Math.Max(SyncFirstMs, ms); return; }
